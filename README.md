@@ -11,7 +11,7 @@ Design and Implementation of an LLM and Ontology-Based Cloud Network Configurati
 
 | 방법 | 안내 |
 |---|---|
-| 서비스 링크 (설치 없음) | **__VERCEL_URL__** |
+| 서비스 링크 (설치 없음) | **https://cloud-semantic-validator-1.vercel.app/** |
 | 내 컴퓨터에서 실행 | `1_프로그램/실행하기_Windows.bat` 더블클릭 (macOS: `실행하기_Mac.command`). Python 3.7 이상 필요, 추가 패키지 없음 |
 | 자세한 실행 방법·사용법 | [`2_실행방법_사용자안내서/사용자_안내서.md`](2_실행방법_사용자안내서/사용자_안내서.md) |
 
