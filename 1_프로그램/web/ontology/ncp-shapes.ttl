@@ -1,0 +1,160 @@
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix ncp:  <http://csv.example.org/ncp#> .
+@prefix shp:  <http://csv.example.org/shapes#> .
+
+# =====================================================================
+#  SHACL 구조 제약 (규칙 R06: 필수 구성 정보·이름 규칙)
+#  - sh:minCount 위반  -> 판정 "정보 부족"(값이 없음. 개방 세계 가정상 거짓이 아님)
+#  - 그 밖의 제약 위반 -> 판정 "규칙 위반"(값이 있으나 허용 범위를 벗어남)
+#  이름 규칙 근거: createVpc / createSubnet API (영문 소문자·숫자·'-', 3~30자,
+#  영문자로 시작하고 영문자 또는 숫자로 끝남), Route Table 이름은 영문·숫자·'-' 3~30자
+# =====================================================================
+
+shp:VpcShape a sh:NodeShape ;
+    sh:targetClass ncp:VPC ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:minLength 3 ; sh:maxLength 30 ;
+                  sh:pattern "^[a-z][a-z0-9-]*[a-z0-9]$" ;
+                  sh:name "VPC 이름" ;
+                  sh:message "VPC 이름은 3~30자, 영문 소문자로 시작하고 영문 소문자·숫자·'-'만 사용하며 영문자나 숫자로 끝나야 합니다." ] ;
+    sh:property [ sh:path ncp:cidr ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ;
+                  sh:name "VPC IP 주소 범위(CIDR)" ;
+                  sh:message "VPC CIDR가 없습니다." ] .
+
+shp:SubnetShape a sh:NodeShape ;
+    sh:targetClass ncp:Subnet ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:minLength 3 ; sh:maxLength 30 ;
+                  sh:pattern "^[a-z][a-z0-9-]*[a-z0-9]$" ;
+                  sh:name "Subnet 이름" ;
+                  sh:message "Subnet 이름은 3~30자, 영문 소문자로 시작하고 영문 소문자·숫자·'-'만 사용하며 영문자나 숫자로 끝나야 합니다." ] ;
+    sh:property [ sh:path ncp:inVpc ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:VPC ;
+                  sh:name "소속 VPC" ;
+                  sh:message "Subnet의 소속 VPC가 없거나 존재하지 않는 VPC를 가리킵니다." ] ;
+    sh:property [ sh:path ncp:cidr ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:name "Subnet CIDR" ;
+                  sh:message "Subnet CIDR가 없습니다." ] ;
+    sh:property [ sh:path ncp:subnetType ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( ncp:PUBLIC ncp:PRIVATE ) ;
+                  sh:name "Subnet 유형(Internet Gateway Y/N)" ;
+                  sh:message "Subnet 유형(PUBLIC/PRIVATE)이 지정되지 않았습니다." ] ;
+    sh:property [ sh:path ncp:usage ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( ncp:Usage_GEN ncp:Usage_NATGW ncp:Usage_LB ncp:Usage_BM ) ;
+                  sh:name "Subnet 용도" ;
+                  sh:message "Subnet 용도(일반/NAT Gateway/Load Balancer/Bare Metal)가 지정되지 않았습니다." ] ;
+    sh:property [ sh:path ncp:inZone ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:Zone ;
+                  sh:name "Zone" ;
+                  sh:message "Subnet의 Zone(KR-1/KR-2)이 지정되지 않았습니다." ] .
+
+shp:NatGatewayShape a sh:NodeShape ;
+    sh:targetClass ncp:NatGateway ;
+    sh:property [ sh:path ncp:inSubnet ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:Subnet ;
+                  sh:name "NAT Gateway Subnet" ;
+                  sh:message "NAT Gateway가 놓일 Subnet이 없거나 존재하지 않는 Subnet을 가리킵니다." ] ;
+    sh:property [ sh:path ncp:natType ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( ncp:PUBLIC ncp:PRIVATE ) ;
+                  sh:name "NAT Gateway 유형" ;
+                  sh:message "NAT Gateway 유형(공인/사설)이 지정되지 않았습니다." ] .
+
+shp:RouteTableShape a sh:NodeShape ;
+    sh:targetClass ncp:RouteTable ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:minLength 3 ; sh:maxLength 30 ;
+                  sh:pattern "^[A-Za-z0-9-]+$" ;
+                  sh:name "Route Table 이름" ;
+                  sh:message "Route Table 이름은 영문·숫자·'-'로 3~30자여야 합니다." ] ;
+    sh:property [ sh:path ncp:inVpc ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:VPC ;
+                  sh:name "소속 VPC" ;
+                  sh:message "Route Table의 소속 VPC가 없거나 존재하지 않는 VPC를 가리킵니다." ] ;
+    sh:property [ sh:path ncp:supportType ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( ncp:PUBLIC ncp:PRIVATE ) ;
+                  sh:name "지원 Subnet 유형" ;
+                  sh:message "Route Table의 지원 유형(공인/사설)이 지정되지 않았습니다." ] ;
+    sh:property [ sh:path ncp:associatedSubnet ; sh:class ncp:Subnet ;
+                  sh:name "연관 Subnet" ;
+                  sh:message "연관 Subnet이 존재하지 않는 Subnet을 가리킵니다." ] .
+
+shp:RouteShape a sh:NodeShape ;
+    sh:targetClass ncp:Route ;
+    sh:property [ sh:path ncp:destination ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:name "목적지(Destination)" ;
+                  sh:message "경로 규칙의 목적지 CIDR가 없습니다." ] ;
+    sh:property [ sh:path ncp:targetType ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( ncp:LOCAL ncp:IGW ncp:NATGW ncp:VGW ncp:VPCPEERING ) ;
+                  sh:name "대상 유형(Target Type)" ;
+                  sh:message "경로 규칙의 대상 유형이 지정되지 않았습니다." ] .
+
+shp:ServerShape a sh:NodeShape ;
+    sh:targetClass ncp:Server ;
+    sh:property [ sh:path ncp:inSubnet ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:Subnet ;
+                  sh:name "서버 Subnet" ;
+                  sh:message "서버의 Subnet이 없거나 존재하지 않는 Subnet을 가리킵니다." ] ;
+    sh:property [ sh:path ncp:requiresInternetOutbound ; sh:maxCount 1 ; sh:datatype xsd:boolean ;
+                  sh:name "인터넷 아웃바운드 필요 여부" ;
+                  sh:message "인터넷 아웃바운드 필요 여부는 true/false 중 하나여야 합니다." ] ;
+    sh:property [ sh:path ncp:hasPublicIp ; sh:class ncp:PublicIP ;
+                  sh:name "공인 IP" ;
+                  sh:message "서버가 존재하지 않는 공인 IP를 가리킵니다." ] .
+
+shp:PublicIpShape a sh:NodeShape ;
+    sh:targetClass ncp:PublicIP ;
+    sh:property [ sh:path ncp:assignedTo ; sh:maxCount 1 ;
+                  sh:name "할당 대상" ;
+                  sh:message "공인 IP 하나는 한 자원에만 할당됩니다." ] .
+
+shp:LoadBalancerShape a sh:NodeShape ;
+    sh:targetClass ncp:LoadBalancer ;
+    sh:property [ sh:path rdfs:label ; sh:minLength 3 ; sh:maxLength 30 ;
+                  sh:pattern "^[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]$" ;
+                  sh:name "Load Balancer 이름" ;
+                  sh:message "Load Balancer 이름은 3~30자, 영문자로 시작하고 영문·숫자·'-'만 쓰며 영문자나 숫자로 끝나야 합니다." ] ;
+    sh:property [ sh:path ncp:inSubnet ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:Subnet ;
+                  sh:name "Load Balancer Subnet" ;
+                  sh:message "Load Balancer의 Subnet이 지정되지 않았습니다." ] ;
+    sh:property [ sh:path ncp:networkType ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( ncp:PUBLIC ncp:PRIVATE ) ;
+                  sh:name "네트워크 유형" ;
+                  sh:message "Load Balancer 네트워크 유형(Public IP / Private IP)이 지정되지 않았습니다." ] ;
+    sh:property [ sh:path ncp:lbKind ; sh:maxCount 1 ; sh:in ( "APPLICATION" "NETWORK" "NETWORK_PROXY" ) ;
+                  sh:name "Load Balancer 종류" ;
+                  sh:message "Load Balancer 종류는 APPLICATION / NETWORK / NETWORK_PROXY 중 하나입니다." ] .
+
+shp:CloudDbShape a sh:NodeShape ;
+    sh:targetClass ncp:CloudDB ;
+    sh:property [ sh:path ncp:inSubnet ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:Subnet ;
+                  sh:name "DB Subnet" ;
+                  sh:message "Cloud DB의 Subnet이 지정되지 않았습니다." ] .
+
+shp:AcgShape a sh:NodeShape ;
+    sh:targetClass ncp:AccessControlGroup ;
+    sh:property [ sh:path ncp:inVpc ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:VPC ;
+                  sh:name "ACG의 VPC" ;
+                  sh:message "ACG의 VPC가 지정되지 않았습니다." ] .
+
+shp:NetworkAclShape a sh:NodeShape ;
+    sh:targetClass ncp:NetworkAcl ;
+    sh:property [ sh:path rdfs:label ; sh:minLength 3 ; sh:maxLength 30 ; sh:pattern "^[A-Za-z0-9-]+$" ;
+                  sh:name "Network ACL 이름" ;
+                  sh:message "Network ACL 이름은 영문·숫자·'-'로 3~30자입니다." ] ;
+    sh:property [ sh:path ncp:inVpc ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:VPC ;
+                  sh:name "Network ACL의 VPC" ;
+                  sh:message "Network ACL의 VPC가 지정되지 않았습니다." ] .
+
+shp:VpcPeeringShape a sh:NodeShape ;
+    sh:targetClass ncp:VpcPeering ;
+    sh:property [ sh:path rdfs:label ; sh:minLength 3 ; sh:maxLength 30 ; sh:pattern "^[A-Za-z0-9-]+$" ;
+                  sh:name "VPC Peering 이름" ;
+                  sh:message "VPC Peering 이름은 영문·숫자·'-'로 3~30자입니다." ] ;
+    sh:property [ sh:path ncp:requesterVpc ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:VPC ;
+                  sh:name "요청 VPC" ; sh:message "요청 VPC가 지정되지 않았습니다." ] ;
+    sh:property [ sh:path ncp:accepterVpc ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ncp:VPC ;
+                  sh:name "수락 VPC" ; sh:message "수락 VPC가 지정되지 않았습니다." ] .
+
+shp:FlowShape a sh:NodeShape ;
+    sh:targetClass ncp:CommunicationRequirement ;
+    sh:property [ sh:path ncp:protocol ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "TCP" "UDP" "ICMP" ) ;
+                  sh:name "프로토콜" ; sh:message "통신 요구사항의 프로토콜은 TCP / UDP / ICMP 중 하나입니다." ] ;
+    sh:property [ sh:path ncp:port ; sh:maxCount 1 ; sh:minInclusive 1 ; sh:maxInclusive 65535 ;
+                  sh:name "포트" ; sh:message "포트는 1~65535 사이여야 합니다." ] .

@@ -1,0 +1,54 @@
+{
+  "meta": { "name": "정상 구성: 3-Tier 웹 서비스", "region": "KR",
+            "description": "Public LB → Private Subnet 웹 서버 → Private Subnet Cloud DB(멀티존). 웹 서버는 NAT Gateway로 외부 패키지 설치, 관리자는 Bastion으로 SSH 접속." },
+  "vpcs": [ { "id": "vpc-svc", "name": "svc-vpc", "cidr": "10.0.0.0/16" } ],
+  "subnets": [
+    { "id": "sn-bastion", "name": "bastion-public", "vpc": "vpc-svc", "cidr": "10.0.1.0/24", "zone": "KR-1", "type": "PUBLIC", "usage": "GEN" },
+    { "id": "sn-web", "name": "web-private", "vpc": "vpc-svc", "cidr": "10.0.2.0/24", "zone": "KR-1", "type": "PRIVATE", "usage": "GEN" },
+    { "id": "sn-db1", "name": "db-private-kr1", "vpc": "vpc-svc", "cidr": "10.0.3.0/24", "zone": "KR-1", "type": "PRIVATE", "usage": "GEN" },
+    { "id": "sn-db2", "name": "db-private-kr2", "vpc": "vpc-svc", "cidr": "10.0.13.0/24", "zone": "KR-2", "type": "PRIVATE", "usage": "GEN" },
+    { "id": "sn-nat", "name": "nat-public", "vpc": "vpc-svc", "cidr": "10.0.100.0/24", "zone": "KR-1", "type": "PUBLIC", "usage": "NATGW" },
+    { "id": "sn-lb", "name": "lb-public", "vpc": "vpc-svc", "cidr": "10.0.200.0/24", "zone": "KR-1", "type": "PUBLIC", "usage": "LB" }
+  ],
+  "natGateways": [ { "id": "nat-1", "name": "svc-natgw", "subnet": "sn-nat", "type": "PUBLIC" } ],
+  "routeTables": [
+    { "id": "rt-web", "name": "web-private-rt", "vpc": "vpc-svc", "supportType": "PRIVATE", "subnets": ["sn-web"],
+      "routes": [ { "destination": "0.0.0.0/0", "targetType": "NATGW", "target": "nat-1" } ] }
+  ],
+  "acgs": [
+    { "id": "acg-bastion", "name": "bastion-acg", "vpc": "vpc-svc",
+      "inbound": [ { "protocol": "TCP", "source": "203.0.113.10/32", "ports": "22" } ],
+      "outbound": [ { "protocol": "TCP", "destination": "0.0.0.0/0", "ports": "1-65535" } ] },
+    { "id": "acg-web", "name": "web-acg", "vpc": "vpc-svc",
+      "inbound": [ { "protocol": "TCP", "source": "ncloud-load-balancer", "ports": "80" },
+                   { "protocol": "TCP", "source": "acg-bastion", "ports": "22" } ],
+      "outbound": [ { "protocol": "TCP", "destination": "0.0.0.0/0", "ports": "1-65535" } ] },
+    { "id": "acg-db", "name": "db-acg", "vpc": "vpc-svc",
+      "inbound": [ { "protocol": "TCP", "source": "acg-web", "ports": "3306" } ],
+      "outbound": [ { "protocol": "TCP", "destination": "10.0.0.0/16", "ports": "1-65535" } ] }
+  ],
+  "servers": [
+    { "id": "bastion-01", "name": "bastion-01", "subnet": "sn-bastion", "privateIp": "10.0.1.10", "requiresInternet": true, "acgs": ["acg-bastion"], "role": "관리자 SSH 접속용" },
+    { "id": "web-01", "name": "web-01", "subnet": "sn-web", "privateIp": "10.0.2.11", "requiresInternet": true, "acgs": ["acg-web"], "role": "웹 서버 (패키지 설치용 아웃바운드 필요)" },
+    { "id": "web-02", "name": "web-02", "subnet": "sn-web", "privateIp": "10.0.2.12", "requiresInternet": true, "acgs": ["acg-web"], "role": "웹 서버" }
+  ],
+  "publicIps": [
+    { "id": "pip-bastion", "name": "pip-bastion", "address": "", "assignedTo": "bastion-01" },
+    { "id": "pip-nat", "name": "pip-natgw", "address": "", "assignedTo": "nat-1" }
+  ],
+  "loadBalancers": [
+    { "id": "lb-web", "name": "web-alb", "kind": "APPLICATION", "network": "PUBLIC", "subnet": "sn-lb", "listenerPort": 80, "targetPort": 80, "targets": ["web-01", "web-02"] }
+  ],
+  "cloudDbs": [
+    { "id": "mysql-01", "name": "svc-mysql", "subnet": "sn-db1", "standbySubnet": "sn-db2", "multiZone": true, "publicDomain": false, "port": 3306, "acgs": ["acg-db"] }
+  ],
+  "vpcPeerings": [],
+  "networkAcls": [],
+  "flows": [
+    { "id": "f-ssh", "name": "사무실 → bastion SSH", "from": "203.0.113.10/32", "to": "bastion-01", "protocol": "TCP", "port": 22 },
+    { "id": "f-ssh-web", "name": "bastion → web-01 SSH", "from": "bastion-01", "to": "web-01", "protocol": "TCP", "port": 22 },
+    { "id": "f-db1", "name": "web-01 → DB", "from": "web-01", "to": "mysql-01", "protocol": "TCP", "port": 3306 },
+    { "id": "f-db2", "name": "web-02 → DB", "from": "web-02", "to": "mysql-01", "protocol": "TCP", "port": 3306 },
+    { "id": "f-pkg", "name": "web-01 패키지 설치(HTTPS)", "from": "web-01", "to": "internet", "protocol": "TCP", "port": 443 }
+  ]
+}

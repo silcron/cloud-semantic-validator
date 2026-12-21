@@ -1,0 +1,28 @@
+{
+  "meta": { "name": "예외 구성: 정보가 부족한 초안", "region": "KR",
+            "description": "고객 요구사항을 다 받기 전에 그린 초안. 유형이 빠진 Subnet, 인터넷 필요 여부가 정해지지 않은 서버, 대상이 빠진 NAT 경로, Standby Subnet이 없는 멀티존 DB, 구성안에 없는 서버를 가리키는 통신 요구사항이 있다. 정보가 없는 것은 오류가 아니라 '정보 부족'으로 판정되어야 한다." },
+  "vpcs": [ { "id": "vpc-draft", "name": "draft-vpc", "cidr": "192.168.0.0/16" } ],
+  "subnets": [
+    { "id": "sn-front", "name": "front-subnet", "vpc": "vpc-draft", "cidr": "192.168.1.0/24", "zone": "KR-1", "type": "", "usage": "GEN" },
+    { "id": "sn-app", "name": "app-private", "vpc": "vpc-draft", "cidr": "192.168.2.0/24", "zone": "KR-1", "type": "PRIVATE", "usage": "GEN" },
+    { "id": "sn-db", "name": "db-private", "vpc": "vpc-draft", "cidr": "192.168.3.0/24", "zone": "KR-1", "type": "PRIVATE", "usage": "GEN" }
+  ],
+  "natGateways": [ { "id": "nat-x", "name": "draft-natgw", "subnet": "", "type": "" } ],
+  "routeTables": [
+    { "id": "rt-app", "name": "app-rt", "vpc": "vpc-draft", "supportType": "PRIVATE", "subnets": ["sn-app"],
+      "routes": [ { "destination": "0.0.0.0/0", "targetType": "NATGW", "target": "" } ] }
+  ],
+  "acgs": [],
+  "servers": [
+    { "id": "app-01", "name": "app-01", "subnet": "sn-app", "privateIp": "", "requiresInternet": null, "role": "API 서버 (요구사항 미확정)" },
+    { "id": "app-02", "name": "app-02", "subnet": "sn-app", "privateIp": "", "requiresInternet": null, "role": "배치 서버 (요구사항 미확정)" }
+  ],
+  "publicIps": [ { "id": "pip-reserved", "name": "pip-reserved", "address": "", "assignedTo": "" } ],
+  "loadBalancers": [],
+  "cloudDbs": [ { "id": "mysql-draft", "name": "draft-mysql", "subnet": "sn-db", "standbySubnet": "", "multiZone": true, "publicDomain": false, "port": 3306, "acgs": [] } ],
+  "vpcPeerings": [], "networkAcls": [],
+  "flows": [
+    { "id": "f-1", "name": "app-01 → DB", "from": "app-01", "to": "mysql-draft", "protocol": "TCP", "port": 3306 },
+    { "id": "f-2", "name": "batch-01 → DB", "from": "batch-01", "to": "mysql-draft", "protocol": "TCP", "port": 3306 }
+  ]
+}

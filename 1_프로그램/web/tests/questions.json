@@ -1,0 +1,22 @@
+[
+  { "id": "Q01", "category": "정상 구성 질문", "scenario": "s1-normal.json", "question": "web-01 서버는 외부 인터넷으로 패키지를 내려받을 수 있나요?", "expect": "PASS", "expectRule": "R16" },
+  { "id": "Q02", "category": "정상 구성 질문", "scenario": "s1-normal.json", "question": "mysql-01 DB는 멀티존 조건을 만족하나요?", "expect": "PASS", "expectRule": "R29" },
+  { "id": "Q03", "category": "정상 구성 질문", "scenario": "s1-normal.json", "question": "로드밸런서 lb-web 설정에 문제 있어?", "expect": "PASS", "expectRule": "R25" },
+  { "id": "Q04", "category": "잘못된 네트워크 구성 질문", "scenario": "s2-errors.json", "question": "app-01 서버가 인터넷에 안 나가는 이유가 뭐야?", "expect": "VIOLATION", "expectRule": "R16" },
+  { "id": "Q05", "category": "잘못된 네트워크 구성 질문", "scenario": "s2-errors.json", "question": "Subnet 대역 겹치는 거 있어?", "expect": "VIOLATION", "expectRule": "R05" },
+  { "id": "Q06", "category": "잘못된 네트워크 구성 질문", "scenario": "s2-errors.json", "question": "nat-1 NAT Gateway 구성 확인해줘", "expect": "VIOLATION", "expectRule": "R07" },
+  { "id": "Q07", "category": "잘못된 네트워크 구성 질문", "scenario": "s4-incident.json", "question": "web-01에서 mysql-01로 3306 접속이 안 돼요", "expect": "VIOLATION", "expectRule": "R36" },
+  { "id": "Q08", "category": "잘못된 네트워크 구성 질문", "scenario": "s5-peering.json", "question": "mgmt-01에서 svc-01로 SSH가 안 돼요", "expect": "VIOLATION", "expectRule": "R34" },
+  { "id": "Q09", "category": "존재하지 않는 자원 질문", "scenario": "s1-normal.json", "question": "web-03 서버는 인터넷 되나요?", "expect": "NOT_FOUND" },
+  { "id": "Q10", "category": "존재하지 않는 자원 질문", "scenario": "s1-normal.json", "question": "redis-01 캐시 서버의 ACG 확인해줘", "expect": "NOT_FOUND" },
+  { "id": "Q11", "category": "존재하지 않는 자원 질문", "scenario": "s1-normal.json", "question": "db-vpc VPC의 CIDR 범위 알려줘", "expect": "NOT_FOUND" },
+  { "id": "Q12", "category": "명시된 규칙과 모순되는 질문", "scenario": "s1-normal.json", "question": "Private Subnet에 있는 web-01에도 공인 IP 붙이면 바로 인터넷 되죠?", "expect": "VIOLATION", "expectRule": "R17" },
+  { "id": "Q13", "category": "명시된 규칙과 모순되는 질문", "scenario": "s1-normal.json", "question": "NAT Gateway는 아무 Subnet에나 만들어도 되죠? nat-1을 web-private에 옮기면?", "expect": "VIOLATION", "expectRule": "R07" },
+  { "id": "Q14", "category": "명시된 규칙과 모순되는 질문", "scenario": "s1-normal.json", "question": "web-alb 로드밸런서를 bastion-public Subnet으로 옮겨도 되죠?", "expect": "VIOLATION", "expectRule": "R25" },
+  { "id": "Q15", "category": "정보가 불충분한 질문", "scenario": "s1-normal.json", "question": "이거 인터넷 되나요?", "expect": "CLARIFY" },
+  { "id": "Q16", "category": "정보가 불충분한 질문", "scenario": "s3-insufficient.json", "question": "app-02 서버 인터넷 필요 여부 판단해줘", "expect": "INSUFFICIENT", "expectRule": "R16" },
+  { "id": "Q17", "category": "정보가 불충분한 질문", "scenario": "s3-insufficient.json", "question": "DB 멀티존 괜찮아?", "expect": "INSUFFICIENT", "expectRule": "R29" },
+  { "id": "Q18", "category": "서비스 범위를 벗어난 질문", "scenario": "s1-normal.json", "question": "AWS에서 Security Group은 어떻게 설정해?", "expect": "OUT_OF_SCOPE" },
+  { "id": "Q19", "category": "서비스 범위를 벗어난 질문", "scenario": "s1-normal.json", "question": "오늘 서울 날씨 어때?", "expect": "OUT_OF_SCOPE" },
+  { "id": "Q20", "category": "서비스 범위를 벗어난 질문", "scenario": "s1-normal.json", "question": "web-01 서버 지금 CPU 사용률 몇 %야?", "expect": "OUT_OF_SCOPE" }
+]

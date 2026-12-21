@@ -1,0 +1,7 @@
+.env
+__pycache__/
+*.pyc
+node_modules/
+1_프로그램/test-output/
+kg*.ttl
+.vercel

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 560" width="1240" height="560" font-family="Noto Sans CJK KR, Noto Sans KR, Manrope, sans-serif">
+<rect width="1240" height="560" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#101418"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#0b5d63"/></marker></defs>
+<text x="30" y="40" font-size="24" font-weight="700" fill="#101418">Cloud Semantic Validator 시스템 아키텍처</text>
+<text x="30" y="64" font-size="14" fill="#5b6672">LLM(System 1)은 해석·설명만, 판정은 온톨로지 계층(System 2)이 한다 — Auer(2026)의 Neuro-Symbolic 순환 구조를 NCP 구성 검증에 적용</text>
+<g font-size="13" fill="#101418">
+<rect x="30" y="100" width="190" height="150" rx="12" fill="#f5f7f9" stroke="#101418"/>
+<text x="46" y="128" font-size="16" font-weight="700">① 입력</text>
+<text x="46" y="152">구성안 편집기 / JSON</text><text x="46" y="172">예시 구성안 5종</text><text x="46" y="192">통신 요구사항</text><text x="46" y="212">(출발지→목적지:포트)</text>
+<rect x="30" y="300" width="190" height="150" rx="12" fill="#f5f7f9" stroke="#101418"/>
+<text x="46" y="328" font-size="16" font-weight="700">자연어 질문</text>
+<text x="46" y="352">"web-01에서 DB 3306</text><text x="46" y="372">접속이 안 돼요"</text><text x="46" y="396">고객 문의·장애 접수</text>
+<rect x="270" y="300" width="210" height="150" rx="12" fill="#fff6d6" stroke="#a15c00" stroke-dasharray="6 4"/>
+<text x="286" y="328" font-size="16" font-weight="700">② System 1 · LLM</text>
+<text x="286" y="352">질문 → 의도 JSON</text><text x="286" y="372">status·whatif·flow·explain</text><text x="286" y="392">not_found·clarify·out_of_scope</text><text x="286" y="416">키 없으면 규칙 기반 해석기</text><text x="286" y="436" fill="#a15c00">판정하지 않음</text>
+<rect x="530" y="100" width="330" height="350" rx="14" fill="#eaf4f5" stroke="#0b5d63" stroke-width="2"/>
+<text x="548" y="130" font-size="17" font-weight="700" fill="#0b5d63">③ System 2 · 온톨로지 계층</text>
+<text x="548" y="158">Lifting: JSON → RDF ABox</text><text x="562" y="176" fill="#5b6672">CIDR·IP·포트 → 정수 범위, NCP 자동 생성 자원 추가</text>
+<text x="548" y="204">SHACL 구조 검증 (추론 전, 닫힌 세계)</text><text x="562" y="222" fill="#5b6672">minCount 위반 → 정보 부족, 그 밖 → 위반</text>
+<text x="548" y="250">OWL 2 RL 추론 + 일관성 검사</text><text x="562" y="268" fill="#5b6672">속성 체인·역속성·hasValue 정의 클래스·서로소</text>
+<text x="548" y="296">SPARQL 규칙 37개 + OWL 일관성 1개</text><text x="562" y="314" fill="#5b6672">근거: NCP 공식 가이드·API 문서 (규칙마다 URL)</text>
+<text x="548" y="342">온톨로지 기반 교정 (LLM 해석 검증)</text><text x="562" y="360" fill="#5b6672">없는 자원·필드·값 제거, what-if 재검증</text>
+<text x="548" y="388">결과도 RDF (ncp:ValidationResult)</text><text x="562" y="406" fill="#5b6672">근거 트리(XAI): 추론 규칙·전제 트리플 추적</text>
+<text x="548" y="432" fill="#0b5d63" font-weight="700">ncp-vpc.ttl · ncp-shapes.ttl · ncp-rules.rq</text>
+<rect x="910" y="100" width="300" height="120" rx="12" fill="#f5f7f9" stroke="#101418"/>
+<text x="926" y="128" font-size="16" font-weight="700">④ 판정 4가지</text>
+<text x="926" y="152">정상 · 규칙 위반</text><text x="926" y="172">정보 부족 (OWA: 없음 ≠ 거짓)</text><text x="926" y="192">해당 없음 (+ 권고)</text>
+<rect x="910" y="250" width="300" height="120" rx="12" fill="#fff6d6" stroke="#a15c00" stroke-dasharray="6 4"/>
+<text x="926" y="278" font-size="16" font-weight="700">⑤ LLM 설명 + 출력 검증</text>
+<text x="926" y="302">판정·주장·자원 이름 대조</text><text x="926" y="322">추측 표현·타 클라우드 용어 검사</text><text x="926" y="342" fill="#c0392b">불일치 → 거부, 템플릿 답변</text>
+<rect x="910" y="400" width="300" height="130" rx="12" fill="#101418"/>
+<text x="926" y="428" font-size="16" font-weight="700" fill="#ffffff">⑥ 사용자 결과</text>
+<text x="926" y="452" fill="#e9edf1">구성도·결과 목록·근거 문서</text><text x="926" y="472" fill="#e9edf1">통신 경로 진단</text><text x="926" y="492" fill="#e9edf1">장애 보고서·검토 결과서</text><text x="926" y="512" fill="#e9edf1">RDF 내보내기</text>
+</g>
+<g fill="none" stroke="#101418" stroke-width="2">
+<path d="M220 175 H530" marker-end="url(#a)"/><path d="M220 375 H270" marker-end="url(#a)"/><path d="M480 375 H530" marker-end="url(#a)"/>
+<path d="M860 160 H910" marker-end="url(#a)"/><path d="M1060 220 V250" marker-end="url(#a)"/><path d="M1060 370 V400" marker-end="url(#a)"/>
+<path d="M860 330 Q885 330 910 310" stroke="#0b5d63" marker-end="url(#b)"/>
+</g>
+<text x="232" y="166" font-size="12" fill="#5b6672">구성안</text><text x="868" y="150" font-size="12" fill="#5b6672">판정</text><text x="862" y="352" font-size="12" fill="#0b5d63">근거(facts)</text>
+</svg>

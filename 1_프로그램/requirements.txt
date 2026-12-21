@@ -1,0 +1,5 @@
+flask>=3.0
+# 아래는 RDFLib 교차검증 스크립트(tools/rdflib_crosscheck.py)에만 필요 (선택)
+# rdflib>=7.0
+# owlrl>=6.0
+# pyshacl>=0.25

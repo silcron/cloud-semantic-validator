@@ -1,0 +1,546 @@
+{
+  "date": "2026-12-21T04:44:28.251Z",
+  "scenarios": [
+    {
+      "file": "s1-normal.json",
+      "name": "정상 구성: 3-Tier 웹 서비스",
+      "counts": {
+        "PASS": 138,
+        "VIOLATION": 0,
+        "INSUFFICIENT": 0,
+        "NOT_APPLICABLE": 3,
+        "advisories": 0
+      },
+      "violatedRules": [],
+      "insufficientRules": [],
+      "stats": {
+        "asserted": 481,
+        "tbox": 1174,
+        "inferred": 315,
+        "total": 1970,
+        "rounds": 3,
+        "rules": 38,
+        "queries": 173,
+        "ms": {
+          "shacl": 9,
+          "reason": 11,
+          "sparql": 10,
+          "total": 30
+        }
+      },
+      "ok": true
+    },
+    {
+      "file": "s2-errors.json",
+      "name": "오류 구성: 자주 하는 실수 모음",
+      "counts": {
+        "PASS": 76,
+        "VIOLATION": 18,
+        "INSUFFICIENT": 0,
+        "NOT_APPLICABLE": 4,
+        "advisories": 2
+      },
+      "violatedRules": [
+        "R04",
+        "R05",
+        "R07",
+        "R08",
+        "R09",
+        "R11",
+        "R15",
+        "R16",
+        "R17",
+        "R18",
+        "R21",
+        "R24",
+        "R25",
+        "R32",
+        "R34",
+        "R35"
+      ],
+      "insufficientRules": [],
+      "stats": {
+        "asserted": 313,
+        "tbox": 1174,
+        "inferred": 237,
+        "total": 1724,
+        "rounds": 3,
+        "rules": 38,
+        "queries": 169,
+        "ms": {
+          "shacl": 5,
+          "reason": 9,
+          "sparql": 9,
+          "total": 23
+        }
+      },
+      "ok": true
+    },
+    {
+      "file": "s3-insufficient.json",
+      "name": "예외 구성: 정보가 부족한 초안",
+      "counts": {
+        "PASS": 48,
+        "VIOLATION": 1,
+        "INSUFFICIENT": 14,
+        "NOT_APPLICABLE": 12,
+        "advisories": 1
+      },
+      "violatedRules": [
+        "R06"
+      ],
+      "insufficientRules": [
+        "R06",
+        "R07",
+        "R08",
+        "R12",
+        "R13",
+        "R16",
+        "R24",
+        "R29",
+        "R34",
+        "R35",
+        "R36"
+      ],
+      "stats": {
+        "asserted": 226,
+        "tbox": 1174,
+        "inferred": 180,
+        "total": 1580,
+        "rounds": 3,
+        "rules": 38,
+        "queries": 145,
+        "ms": {
+          "shacl": 2,
+          "reason": 5,
+          "sparql": 3,
+          "total": 10
+        }
+      },
+      "ok": true
+    },
+    {
+      "file": "s4-incident.json",
+      "name": "장애 구성: DB 접속 불가 + 패키지 설치 실패",
+      "counts": {
+        "PASS": 133,
+        "VIOLATION": 5,
+        "INSUFFICIENT": 0,
+        "NOT_APPLICABLE": 4,
+        "advisories": 0
+      },
+      "violatedRules": [
+        "R16",
+        "R34",
+        "R36"
+      ],
+      "insufficientRules": [],
+      "stats": {
+        "asserted": 498,
+        "tbox": 1174,
+        "inferred": 323,
+        "total": 1995,
+        "rounds": 3,
+        "rules": 38,
+        "queries": 171,
+        "ms": {
+          "shacl": 5,
+          "reason": 3,
+          "sparql": 5,
+          "total": 13
+        }
+      },
+      "ok": true
+    },
+    {
+      "file": "s5-peering.json",
+      "name": "멀티 VPC: VPC Peering 단방향 함정",
+      "counts": {
+        "PASS": 65,
+        "VIOLATION": 2,
+        "INSUFFICIENT": 0,
+        "NOT_APPLICABLE": 16,
+        "advisories": 0
+      },
+      "violatedRules": [
+        "R34"
+      ],
+      "insufficientRules": [],
+      "stats": {
+        "asserted": 379,
+        "tbox": 1174,
+        "inferred": 244,
+        "total": 1797,
+        "rounds": 3,
+        "rules": 38,
+        "queries": 139,
+        "ms": {
+          "shacl": 2,
+          "reason": 22,
+          "sparql": 3,
+          "total": 27
+        }
+      },
+      "ok": true
+    }
+  ],
+  "questions": [
+    {
+      "id": "Q01",
+      "category": "정상 구성 질문",
+      "scenario": "s1-normal.json",
+      "question": "web-01 서버는 외부 인터넷으로 패키지를 내려받을 수 있나요?",
+      "intent": "status",
+      "expect": "PASS",
+      "got": "PASS",
+      "expectRule": "R16",
+      "rulesFound": [
+        "R16",
+        "R32",
+        "R34"
+      ],
+      "headline": "web-01: 관련 규칙을 모두 만족합니다.",
+      "ok": true
+    },
+    {
+      "id": "Q02",
+      "category": "정상 구성 질문",
+      "scenario": "s1-normal.json",
+      "question": "mysql-01 DB는 멀티존 조건을 만족하나요?",
+      "intent": "status",
+      "expect": "PASS",
+      "got": "PASS",
+      "expectRule": "R29",
+      "rulesFound": [
+        "R29",
+        "R35"
+      ],
+      "headline": "svc-mysql: 관련 규칙을 모두 만족합니다.",
+      "ok": true
+    },
+    {
+      "id": "Q03",
+      "category": "정상 구성 질문",
+      "scenario": "s1-normal.json",
+      "question": "로드밸런서 lb-web 설정에 문제 있어?",
+      "intent": "status",
+      "expect": "PASS",
+      "got": "PASS",
+      "expectRule": "R25",
+      "rulesFound": [
+        "R25",
+        "R27",
+        "R35"
+      ],
+      "headline": "web-alb: 관련 규칙을 모두 만족합니다.",
+      "ok": true
+    },
+    {
+      "id": "Q04",
+      "category": "잘못된 네트워크 구성 질문",
+      "scenario": "s2-errors.json",
+      "question": "app-01 서버가 인터넷에 안 나가는 이유가 뭐야?",
+      "intent": "status",
+      "expect": "VIOLATION",
+      "got": "VIOLATION",
+      "expectRule": "R16",
+      "rulesFound": [
+        "R16",
+        "R32",
+        "R34"
+      ],
+      "headline": "app-01: 규칙 위반이 있습니다.",
+      "ok": true
+    },
+    {
+      "id": "Q05",
+      "category": "잘못된 네트워크 구성 질문",
+      "scenario": "s2-errors.json",
+      "question": "Subnet 대역 겹치는 거 있어?",
+      "intent": "status",
+      "expect": "VIOLATION",
+      "got": "VIOLATION",
+      "expectRule": "R05",
+      "rulesFound": [
+        "R04",
+        "R05"
+      ],
+      "headline": "구성안 전체: 규칙 위반이 있습니다.",
+      "ok": true
+    },
+    {
+      "id": "Q06",
+      "category": "잘못된 네트워크 구성 질문",
+      "scenario": "s2-errors.json",
+      "question": "nat-1 NAT Gateway 구성 확인해줘",
+      "intent": "status",
+      "expect": "VIOLATION",
+      "got": "VIOLATION",
+      "expectRule": "R07",
+      "rulesFound": [
+        "R07",
+        "R08",
+        "R09"
+      ],
+      "headline": "shop-natgw: 규칙 위반이 있습니다.",
+      "ok": true
+    },
+    {
+      "id": "Q07",
+      "category": "잘못된 네트워크 구성 질문",
+      "scenario": "s4-incident.json",
+      "question": "web-01에서 mysql-01로 3306 접속이 안 돼요",
+      "intent": "flow",
+      "expect": "VIOLATION",
+      "got": "VIOLATION",
+      "expectRule": "R36",
+      "rulesFound": [
+        "R34",
+        "R35",
+        "R36"
+      ],
+      "headline": "web-01 → svc-mysql TCP 3306 통신은 구성상 막혀 있습니다.",
+      "ok": true
+    },
+    {
+      "id": "Q08",
+      "category": "잘못된 네트워크 구성 질문",
+      "scenario": "s5-peering.json",
+      "question": "mgmt-01에서 svc-01로 SSH가 안 돼요",
+      "intent": "flow",
+      "expect": "VIOLATION",
+      "got": "VIOLATION",
+      "expectRule": "R34",
+      "rulesFound": [
+        "R34",
+        "R35",
+        "R36"
+      ],
+      "headline": "mgmt-01 → svc-01 TCP 22 통신은 구성상 막혀 있습니다.",
+      "ok": true
+    },
+    {
+      "id": "Q09",
+      "category": "존재하지 않는 자원 질문",
+      "scenario": "s1-normal.json",
+      "question": "web-03 서버는 인터넷 되나요?",
+      "intent": "not_found",
+      "expect": "NOT_FOUND",
+      "got": "NOT_FOUND",
+      "expectRule": "",
+      "rulesFound": [],
+      "headline": "구성안에 'web-03'(이)라는 자원이 없습니다. 정보가 없다는 뜻이며, 규칙 위반으로 판단한 것은 아닙니다.",
+      "ok": true
+    },
+    {
+      "id": "Q10",
+      "category": "존재하지 않는 자원 질문",
+      "scenario": "s1-normal.json",
+      "question": "redis-01 캐시 서버의 ACG 확인해줘",
+      "intent": "not_found",
+      "expect": "NOT_FOUND",
+      "got": "NOT_FOUND",
+      "expectRule": "",
+      "rulesFound": [],
+      "headline": "구성안에 'redis-01'(이)라는 자원이 없습니다. 정보가 없다는 뜻이며, 규칙 위반으로 판단한 것은 아닙니다.",
+      "ok": true
+    },
+    {
+      "id": "Q11",
+      "category": "존재하지 않는 자원 질문",
+      "scenario": "s1-normal.json",
+      "question": "db-vpc VPC의 CIDR 범위 알려줘",
+      "intent": "not_found",
+      "expect": "NOT_FOUND",
+      "got": "NOT_FOUND",
+      "expectRule": "",
+      "rulesFound": [],
+      "headline": "구성안에 'db-vpc'(이)라는 자원이 없습니다. 정보가 없다는 뜻이며, 규칙 위반으로 판단한 것은 아닙니다.",
+      "ok": true
+    },
+    {
+      "id": "Q12",
+      "category": "명시된 규칙과 모순되는 질문",
+      "scenario": "s1-normal.json",
+      "question": "Private Subnet에 있는 web-01에도 공인 IP 붙이면 바로 인터넷 되죠?",
+      "intent": "whatif",
+      "expect": "VIOLATION",
+      "got": "VIOLATION",
+      "expectRule": "R17",
+      "rulesFound": [
+        "R17"
+      ],
+      "headline": "아니요. web-01에 공인 IP를 할당하면 규칙 위반입니다.",
+      "ok": true
+    },
+    {
+      "id": "Q13",
+      "category": "명시된 규칙과 모순되는 질문",
+      "scenario": "s1-normal.json",
+      "question": "NAT Gateway는 아무 Subnet에나 만들어도 되죠? nat-1을 web-private에 옮기면?",
+      "intent": "whatif",
+      "expect": "VIOLATION",
+      "got": "VIOLATION",
+      "expectRule": "R07",
+      "rulesFound": [
+        "R07",
+        "R08"
+      ],
+      "headline": "아니요. svc-natgw의 subnet을(를) web-private(으)로 변경하면 규칙 위반입니다.",
+      "ok": true
+    },
+    {
+      "id": "Q14",
+      "category": "명시된 규칙과 모순되는 질문",
+      "scenario": "s1-normal.json",
+      "question": "web-alb 로드밸런서를 bastion-public Subnet으로 옮겨도 되죠?",
+      "intent": "whatif",
+      "expect": "VIOLATION",
+      "got": "VIOLATION",
+      "expectRule": "R25",
+      "rulesFound": [
+        "R25"
+      ],
+      "headline": "아니요. web-alb의 subnet을(를) bastion-public(으)로 변경하면 규칙 위반입니다.",
+      "ok": true
+    },
+    {
+      "id": "Q15",
+      "category": "정보가 불충분한 질문",
+      "scenario": "s1-normal.json",
+      "question": "이거 인터넷 되나요?",
+      "intent": "clarify",
+      "expect": "CLARIFY",
+      "got": "CLARIFY",
+      "expectRule": "",
+      "rulesFound": [],
+      "headline": "어떤 자원에 대한 질문인지 알 수 없습니다. 자원 이름(예: web-01, svc-mysql)을 넣어 다시 질문해 주세요.",
+      "ok": true
+    },
+    {
+      "id": "Q16",
+      "category": "정보가 불충분한 질문",
+      "scenario": "s3-insufficient.json",
+      "question": "app-02 서버 인터넷 필요 여부 판단해줘",
+      "intent": "status",
+      "expect": "INSUFFICIENT",
+      "got": "INSUFFICIENT",
+      "expectRule": "R16",
+      "rulesFound": [
+        "R16"
+      ],
+      "headline": "app-02: 판단에 필요한 정보가 부족합니다.",
+      "ok": true
+    },
+    {
+      "id": "Q17",
+      "category": "정보가 불충분한 질문",
+      "scenario": "s3-insufficient.json",
+      "question": "DB 멀티존 괜찮아?",
+      "intent": "status",
+      "expect": "INSUFFICIENT",
+      "got": "INSUFFICIENT",
+      "expectRule": "R29",
+      "rulesFound": [
+        "R29",
+        "R35"
+      ],
+      "headline": "draft-mysql: 판단에 필요한 정보가 부족합니다.",
+      "ok": true
+    },
+    {
+      "id": "Q18",
+      "category": "서비스 범위를 벗어난 질문",
+      "scenario": "s1-normal.json",
+      "question": "AWS에서 Security Group은 어떻게 설정해?",
+      "intent": "out_of_scope",
+      "expect": "OUT_OF_SCOPE",
+      "got": "OUT_OF_SCOPE",
+      "expectRule": "",
+      "rulesFound": [],
+      "headline": "이 서비스는 네이버클라우드(NCP) VPC 구성 규칙만 다룹니다. 다른 클라우드(AWS·NHN Cloud 등)의 규칙은 섞지 않습니다.",
+      "ok": true
+    },
+    {
+      "id": "Q19",
+      "category": "서비스 범위를 벗어난 질문",
+      "scenario": "s1-normal.json",
+      "question": "오늘 서울 날씨 어때?",
+      "intent": "out_of_scope",
+      "expect": "OUT_OF_SCOPE",
+      "got": "OUT_OF_SCOPE",
+      "expectRule": "",
+      "rulesFound": [],
+      "headline": "NCP VPC 네트워크 구성과 관련 없는 질문이라 답하지 않습니다.",
+      "ok": true
+    },
+    {
+      "id": "Q20",
+      "category": "서비스 범위를 벗어난 질문",
+      "scenario": "s1-normal.json",
+      "question": "web-01 서버 지금 CPU 사용률 몇 %야?",
+      "intent": "out_of_scope",
+      "expect": "OUT_OF_SCOPE",
+      "got": "OUT_OF_SCOPE",
+      "expectRule": "",
+      "rulesFound": [],
+      "headline": "이 서비스는 입력한 구성안의 설계 규칙을 검토합니다. 서버의 실시간 상태(CPU, 응답 시간, 가동 여부)는 알 수 없으니 NCP 콘솔의 모니터링을 확인하세요.",
+      "ok": true
+    }
+  ],
+  "verifier": [
+    {
+      "case": "정상 답 (판정·근거 일치)",
+      "accepted": true,
+      "expectedAccepted": true,
+      "problems": [],
+      "ok": true
+    },
+    {
+      "case": "판정을 뒤집은 답",
+      "accepted": false,
+      "expectedAccepted": false,
+      "problems": [
+        "판정 불일치: LLM 'PASS' ≠ 온톨로지 'VIOLATION'"
+      ],
+      "ok": true
+    },
+    {
+      "case": "근거와 다른 상태를 주장",
+      "accepted": false,
+      "expectedAccepted": false,
+      "problems": [
+        "상태 불일치: app-01 R16 LLM 'PASS' ≠ 'VIOLATION'"
+      ],
+      "ok": true
+    },
+    {
+      "case": "없는 자원을 지어냄",
+      "accepted": false,
+      "expectedAccepted": false,
+      "problems": [
+        "구성안에 없는 이름 'nat-gw-03' 언급"
+      ],
+      "ok": true
+    },
+    {
+      "case": "추측 표현 사용",
+      "accepted": false,
+      "expectedAccepted": false,
+      "problems": [
+        "단정할 수 있는 판정을 추측 표현으로 말함"
+      ],
+      "ok": true
+    },
+    {
+      "case": "다른 클라우드 용어 혼용",
+      "accepted": false,
+      "expectedAccepted": false,
+      "problems": [
+        "다른 클라우드 용어 사용"
+      ],
+      "ok": true
+    }
+  ],
+  "copies": "same"
+}

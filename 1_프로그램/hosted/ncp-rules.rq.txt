@@ -1,0 +1,1118 @@
+# =====================================================================
+#  Cloud Semantic Validator - NCP VPC 설계 규칙 (SPARQL 1.1)
+#
+#  이 파일은 서비스가 실제로 실행하는 검증 질의이다. OWL 2 RL 추론을 마친 그래프 위에서 실행된다.
+#  블록 형식
+#    #@rule <규칙ID> <종류>        종류: target | missing | violation | advisory | pass
+#    #@msg  메시지 템플릿           {변수} 자리에 질의 결과 값이 들어간다
+#    #@na   해당 없음 메시지        (target 블록에만) 대상이 하나도 없을 때
+#  판정 순서 (대상 자원마다)
+#    violation 결과가 있으면 "규칙 위반" > missing 결과가 있으면 "정보 부족" > 그 밖은 "정상"
+#    target 결과가 하나도 없으면 규칙 전체가 "해당 없음"
+#    advisory 결과는 판정을 바꾸지 않고 "권고"로 덧붙인다
+#  ?focus 변수는 판정 대상 자원이다. 같은 이름의 PREFIX 머리말은 아래 하나를 공통으로 쓴다.
+# =====================================================================
+#@prefixes
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+PREFIX xsd:  <http://www.w3.org/2001/XMLSchema#>
+PREFIX ncp:  <http://csv.example.org/ncp#>
+
+# ---------------------------------------------------------------- R01
+#@rule R01 target
+#@na 구성안에 VPC가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:VPC . }
+
+#@rule R01 missing
+#@msg VPC IP 주소 범위(CIDR)가 입력되지 않았습니다.
+SELECT ?focus WHERE { ?focus a ncp:VPC . FILTER NOT EXISTS { ?focus ncp:cidr ?c } }
+
+#@rule R01 violation
+#@msg CIDR 형식 오류: {err}
+SELECT ?focus ?err WHERE { ?focus a ncp:VPC ; ncp:cidrValid false ; ncp:cidrError ?err . }
+
+#@rule R01 violation
+#@msg {cidr}는 사설 대역(10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) 밖입니다.
+SELECT ?focus ?cidr WHERE { ?focus a ncp:VPC ; ncp:cidrValid true ; ncp:cidr ?cidr ; ncp:inPrivateRange false . }
+
+#@rule R01 violation
+#@msg {cidr}의 넷마스크 /{p}는 VPC 허용 범위(/16~/28)를 벗어납니다.
+SELECT ?focus ?cidr ?p WHERE {
+  ?focus a ncp:VPC ; ncp:cidrValid true ; ncp:cidr ?cidr ; ncp:prefixLength ?p .
+  FILTER (?p < 16 || ?p > 28)
+}
+
+#@rule R01 pass
+#@msg {cidr}: 사설 대역 안의 /{p} (허용 범위 /16~/28)
+SELECT ?focus ?cidr ?p WHERE { ?focus a ncp:VPC ; ncp:cidr ?cidr ; ncp:prefixLength ?p . }
+
+# ---------------------------------------------------------------- R02
+#@rule R02 target
+#@na 구성안 정보가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Configuration . }
+
+#@rule R02 missing
+#@msg 리전이 지정되지 않았습니다.
+SELECT ?focus WHERE { ?focus a ncp:Configuration . FILTER NOT EXISTS { ?focus ncp:region ?r } }
+
+#@rule R02 violation
+#@msg 리전 {region}에 VPC가 {n}개 있습니다. 한 리전에는 VPC를 최대 3개까지 만들 수 있습니다(메인·서브 계정 합산).
+SELECT ?focus ?region (COUNT(DISTINCT ?v) AS ?n) WHERE {
+  ?focus a ncp:Configuration ; ncp:region ?region .
+  ?v a ncp:VPC ; ncp:region ?region .
+} GROUP BY ?focus ?region HAVING (COUNT(DISTINCT ?v) > 3)
+
+#@rule R02 pass
+#@msg 구성안의 VPC {n}개 (리전당 한도 3개). 계정에 이미 있는 VPC는 구성안에 없으므로 함께 확인하세요.
+SELECT ?focus (COUNT(DISTINCT ?v) AS ?n) WHERE {
+  ?focus a ncp:Configuration .
+  OPTIONAL { ?v a ncp:VPC . }
+} GROUP BY ?focus
+
+# ---------------------------------------------------------------- R03
+#@rule R03 target
+#@na 구성안에 Subnet이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Subnet . }
+
+#@rule R03 missing
+#@msg Subnet CIDR가 입력되지 않았습니다.
+SELECT ?focus WHERE { ?focus a ncp:Subnet . FILTER NOT EXISTS { ?focus ncp:cidr ?c } }
+
+#@rule R03 violation
+#@msg CIDR 형식 오류: {err}
+SELECT ?focus ?err WHERE { ?focus a ncp:Subnet ; ncp:cidrValid false ; ncp:cidrError ?err . }
+
+#@rule R03 violation
+#@msg {cidr}는 사설 대역(10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16) 밖입니다.
+SELECT ?focus ?cidr WHERE { ?focus a ncp:Subnet ; ncp:cidrValid true ; ncp:cidr ?cidr ; ncp:inPrivateRange false . }
+
+#@rule R03 violation
+#@msg {cidr}의 넷마스크 /{p}는 Subnet 허용 범위(/16~/28)를 벗어납니다.
+SELECT ?focus ?cidr ?p WHERE {
+  ?focus a ncp:Subnet ; ncp:cidrValid true ; ncp:cidr ?cidr ; ncp:prefixLength ?p .
+  FILTER (?p < 16 || ?p > 28)
+}
+
+#@rule R03 pass
+#@msg {cidr}: /{p}, 사용 가능 IP {cap}개
+SELECT ?focus ?cidr ?p ?cap WHERE { ?focus a ncp:Subnet ; ncp:cidr ?cidr ; ncp:prefixLength ?p ; ncp:usableIpCount ?cap . }
+
+# ---------------------------------------------------------------- R04
+#@rule R04 target
+#@na 구성안에 Subnet이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Subnet . }
+
+#@rule R04 missing
+#@msg Subnet 또는 소속 VPC의 CIDR가 없거나 형식 오류라 VPC 범위 포함 여부를 판단할 수 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:Subnet .
+  FILTER NOT EXISTS { ?focus ncp:cidrValid true ; ncp:inVpc ?v . ?v ncp:cidrValid true . }
+}
+
+#@rule R04 violation
+#@msg {cidr}가 VPC {vname}({vcidr}) 범위를 벗어납니다.
+SELECT ?focus ?cidr ?vname ?vcidr WHERE {
+  ?focus a ncp:Subnet ; ncp:cidrValid true ; ncp:cidr ?cidr ; ncp:netStart ?s ; ncp:netEnd ?e ; ncp:inVpc ?v .
+  ?v ncp:cidrValid true ; ncp:cidr ?vcidr ; ncp:netStart ?vs ; ncp:netEnd ?ve ; rdfs:label ?vname .
+  FILTER (?s < ?vs || ?e > ?ve)
+}
+
+#@rule R04 pass
+#@msg {cidr} ⊂ VPC {vname}({vcidr})
+SELECT ?focus ?cidr ?vname ?vcidr WHERE {
+  ?focus a ncp:Subnet ; ncp:cidr ?cidr ; ncp:inVpc ?v . ?v ncp:cidr ?vcidr ; rdfs:label ?vname .
+}
+
+# ---------------------------------------------------------------- R05
+#@rule R05 target
+#@na CIDR 형식이 올바른 Subnet이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Subnet ; ncp:cidrValid true . }
+
+#@rule R05 violation
+#@msg {cidr}가 같은 VPC의 Subnet {oname}({ocidr})과 겹칩니다.
+SELECT ?focus ?cidr ?oname ?ocidr WHERE {
+  ?focus a ncp:Subnet ; ncp:inVpc ?v ; ncp:cidrValid true ; ncp:cidr ?cidr ; ncp:netStart ?s1 ; ncp:netEnd ?e1 .
+  ?o a ncp:Subnet ; ncp:inVpc ?v ; ncp:cidrValid true ; ncp:cidr ?ocidr ; ncp:netStart ?s2 ; ncp:netEnd ?e2 ; rdfs:label ?oname .
+  FILTER (?o != ?focus && ?s1 <= ?e2 && ?s2 <= ?e1)
+}
+
+#@rule R05 pass
+#@msg 같은 VPC의 다른 Subnet과 겹치지 않음
+SELECT ?focus WHERE { ?focus a ncp:Subnet ; ncp:cidrValid true . }
+
+# ---------------------------------------------------------------- R06 (SHACL 결과와 합쳐서 판정)
+#@rule R06 target
+#@na 구성안에 자원이 없습니다.
+SELECT ?focus WHERE { { ?focus a ncp:CloudResource } UNION { ?focus a ncp:CommunicationRequirement } ?focus ncp:resourceId ?id . }
+
+#@rule R06 violation
+#@msg 존재하지 않는 자원을 참조합니다: {ref}
+SELECT ?focus ?ref WHERE { ?focus ncp:dangling ?ref . }
+
+#@rule R06 pass
+#@msg 필수 항목과 이름 규칙 충족
+SELECT ?focus WHERE { ?focus ncp:resourceId ?id . }
+
+# ---------------------------------------------------------------- R07
+#@rule R07 target
+#@na NAT Gateway가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:NatGateway . }
+
+#@rule R07 missing
+#@msg NAT Gateway의 Subnet 또는 그 Subnet의 용도 정보가 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:NatGateway .
+  FILTER NOT EXISTS { ?focus ncp:inSubnet ?s . ?s ncp:usage ?u . }
+}
+
+#@rule R07 violation
+#@msg NAT Gateway가 용도 '{ulabel}'인 Subnet {sname}에 있습니다. NAT Gateway는 NAT Gateway 전용 Subnet에 만들어야 합니다.
+SELECT ?focus ?sname ?ulabel WHERE {
+  ?focus a ncp:NatGateway ; ncp:inSubnet ?s .
+  ?s rdfs:label ?sname ; ncp:usage ?u . ?u rdfs:label ?ulabel .
+  FILTER NOT EXISTS { ?s a ncp:NatGatewaySubnet }
+}
+
+#@rule R07 pass
+#@msg NAT Gateway 전용 Subnet {sname}에 위치 (OWL 추론: NatGatewaySubnet)
+SELECT ?focus ?sname WHERE { ?focus a ncp:NatGateway ; ncp:inSubnet ?s . ?s a ncp:NatGatewaySubnet ; rdfs:label ?sname . }
+
+# ---------------------------------------------------------------- R08
+#@rule R08 target
+#@na NAT Gateway가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:NatGateway . }
+
+#@rule R08 missing
+#@msg NAT Gateway 유형 또는 Subnet 유형 정보가 없어 일치 여부를 판단할 수 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:NatGateway .
+  FILTER NOT EXISTS { ?focus ncp:natType ?t ; ncp:inSubnet ?s . ?s ncp:subnetType ?st . }
+}
+
+#@rule R08 violation
+#@msg NAT Gateway 유형은 {tl}인데 Subnet {sname}의 유형은 {stl}입니다. NAT Gateway는 NAT 전용 Subnet의 유형(PUBLIC/PRIVATE)에 따라 공인/사설로 만들어집니다.
+SELECT ?focus ?tl ?sname ?stl WHERE {
+  ?focus a ncp:NatGateway ; ncp:natType ?t ; ncp:inSubnet ?s .
+  ?s ncp:subnetType ?st ; rdfs:label ?sname . ?t rdfs:label ?tl . ?st rdfs:label ?stl .
+  FILTER (?t != ?st)
+}
+
+#@rule R08 pass
+#@msg NAT Gateway 유형과 Subnet {sname} 유형이 모두 {tl}
+SELECT ?focus ?tl ?sname WHERE { ?focus a ncp:NatGateway ; ncp:natType ?t ; ncp:inSubnet ?s . ?s rdfs:label ?sname . ?t rdfs:label ?tl . }
+
+# ---------------------------------------------------------------- R09
+#@rule R09 target
+#@na NAT Gateway가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:NatGateway . }
+
+#@rule R09 violation
+#@msg 사설 NAT Gateway에 공인 IP {ip}가 연결되어 있습니다. 사설 NAT Gateway는 사설 IP만 가집니다.
+SELECT ?focus ?ip WHERE { ?focus a ncp:PrivateNatGateway ; ncp:hasPublicIp ?p . ?p rdfs:label ?ip . }
+
+#@rule R09 pass
+#@msg 공인 NAT Gateway, 공인 IP {ip} 연결 (OWL 추론: assignedTo의 역관계 hasPublicIp)
+SELECT ?focus ?ip WHERE { ?focus a ncp:PublicNatGateway ; ncp:hasPublicIp ?p . ?p rdfs:label ?ip . }
+
+#@rule R09 pass
+#@msg 공인 NAT Gateway, 공인 IP 미지정: 생성할 때 새 공인 IP를 만들거나 미리 만든 공인 IP를 할당합니다.
+SELECT ?focus WHERE { ?focus a ncp:PublicNatGateway . FILTER NOT EXISTS { ?focus ncp:hasPublicIp ?p } }
+
+#@rule R09 pass
+#@msg 사설 NAT Gateway, 공인 IP 없음
+SELECT ?focus WHERE { ?focus a ncp:PrivateNatGateway . }
+
+# ---------------------------------------------------------------- R10
+#@rule R10 target
+#@na NAT Gateway가 없습니다.
+SELECT DISTINCT ?focus WHERE { ?n a ncp:NatGateway ; ncp:inZone ?focus . }
+
+#@rule R10 violation
+#@msg Zone {zl}에 NAT Gateway가 {cnt}개 있습니다. NAT Gateway는 Zone당 5개까지 만들 수 있습니다.
+SELECT ?focus ?zl (COUNT(DISTINCT ?n) AS ?cnt) WHERE {
+  ?n a ncp:NatGateway ; ncp:inZone ?focus . ?focus rdfs:label ?zl .
+} GROUP BY ?focus ?zl HAVING (COUNT(DISTINCT ?n) > 5)
+
+#@rule R10 pass
+#@msg Zone {zl}: NAT Gateway {cnt}개 (한도 5개, OWL 속성 체인 inSubnet∘inZone으로 Zone 추론)
+SELECT ?focus ?zl (COUNT(DISTINCT ?n) AS ?cnt) WHERE {
+  ?n a ncp:NatGateway ; ncp:inZone ?focus . ?focus rdfs:label ?zl .
+} GROUP BY ?focus ?zl
+
+# ---------------------------------------------------------------- R11
+#@rule R11 target
+#@na 연관 Subnet이 있는 Route Table이 없습니다.
+SELECT DISTINCT ?focus WHERE { ?focus a ncp:RouteTable ; ncp:associatedSubnet ?s . }
+
+#@rule R11 missing
+#@msg Route Table 지원 유형 또는 연관 Subnet의 유형 정보가 없습니다.
+SELECT DISTINCT ?focus WHERE {
+  ?focus a ncp:RouteTable ; ncp:associatedSubnet ?s .
+  FILTER NOT EXISTS { ?focus ncp:supportType ?t . ?s ncp:subnetType ?st . }
+}
+
+#@rule R11 violation
+#@msg {tl} Route Table에 {stl} Subnet {sname}이(가) 연관되어 있습니다. 공인 Route Table은 Public Subnet에, 사설 Route Table은 Private Subnet에 연관합니다.
+SELECT ?focus ?tl ?stl ?sname WHERE {
+  ?focus a ncp:RouteTable ; ncp:supportType ?t ; ncp:associatedSubnet ?s .
+  ?s ncp:subnetType ?st ; rdfs:label ?sname . ?t rdfs:label ?tl . ?st rdfs:label ?stl .
+  FILTER (?t != ?st)
+}
+
+#@rule R11 pass
+#@msg 지원 유형 {tl}과 연관 Subnet 유형이 모두 일치
+SELECT ?focus ?tl WHERE { ?focus a ncp:RouteTable ; ncp:supportType ?t . ?t rdfs:label ?tl . }
+
+# ---------------------------------------------------------------- R12
+#@rule R12 target
+#@na 구성안에 Subnet이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Subnet . }
+
+#@rule R12 missing
+#@msg 연관된 Route Table이 없습니다. Subnet 유형이 없으면 어느 기본 Route Table을 쓸지 정할 수 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Subnet . FILTER NOT EXISTS { ?rt ncp:associatedSubnet ?focus } }
+
+#@rule R12 violation
+#@msg Subnet이 Route Table {n}개({names})에 연관되어 있습니다. Subnet에는 Route Table 하나만 연관됩니다.
+SELECT ?focus (COUNT(DISTINCT ?rt) AS ?n) (GROUP_CONCAT(DISTINCT ?rl; SEPARATOR=", ") AS ?names) WHERE {
+  ?focus a ncp:Subnet . ?rt ncp:associatedSubnet ?focus ; rdfs:label ?rl .
+} GROUP BY ?focus HAVING (COUNT(DISTINCT ?rt) > 1)
+
+#@rule R12 pass
+#@msg 명시적 연관이 없어 같은 유형의 기본 Route Table {rl}을 사용
+SELECT ?focus ?rl WHERE { ?rt ncp:associatedSubnet ?focus ; ncp:isDefault true ; rdfs:label ?rl . }
+
+#@rule R12 pass
+#@msg Route Table {rl}에 연관
+SELECT ?focus ?rl WHERE { ?rt ncp:associatedSubnet ?focus ; rdfs:label ?rl . }
+
+# ---------------------------------------------------------------- R13
+#@rule R13 target
+#@na 경로 규칙이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Route . }
+
+#@rule R13 missing
+#@msg NATGW 대상 경로에 대상 NAT Gateway가 지정되지 않았습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:Route ; ncp:targetType ncp:NATGW .
+  FILTER NOT EXISTS { ?focus ncp:target ?n }
+  FILTER NOT EXISTS { ?focus ncp:dangling ?d }
+}
+
+#@rule R13 violation
+#@msg 사설 Route Table {rl}에 IGW 대상 경로가 있습니다. IGW 경로는 공인 Route Table에만 있습니다.
+SELECT ?focus ?rl WHERE { ?rt a ncp:PrivateRouteTable ; ncp:hasRoute ?focus ; rdfs:label ?rl . ?focus ncp:targetType ncp:IGW . }
+
+#@rule R13 violation
+#@msg IGW 경로는 공인 Route Table에 자동으로 만들어지며 직접 추가할 수 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Route ; ncp:targetType ncp:IGW ; ncp:autoCreated false . }
+
+#@rule R13 violation
+#@msg LOCAL 경로는 자동으로 제공되며 직접 만들 수 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Route ; ncp:targetType ncp:LOCAL ; ncp:autoCreated false . }
+
+#@rule R13 violation
+#@msg 대상 NAT Gateway {d}가 구성안에 없습니다.
+SELECT ?focus ?d WHERE { ?focus a ncp:Route ; ncp:targetType ncp:NATGW ; ncp:dangling ?d . }
+
+#@rule R13 violation
+#@msg 대상 자원 {tname}은(는) NAT Gateway가 아닙니다.
+SELECT ?focus ?tname WHERE {
+  ?focus a ncp:Route ; ncp:targetType ncp:NATGW ; ncp:target ?t . ?t rdfs:label ?tname .
+  FILTER NOT EXISTS { ?t a ncp:NatGateway }
+}
+
+#@rule R13 violation
+#@msg 대상 NAT Gateway {nname}은(는) 다른 VPC에 있습니다. 경로 대상은 같은 VPC의 NAT Gateway여야 합니다.
+SELECT ?focus ?nname WHERE {
+  ?rt ncp:hasRoute ?focus ; ncp:inVpc ?v .
+  ?focus ncp:target ?n . ?n a ncp:NatGateway ; ncp:inVpc ?v2 ; rdfs:label ?nname .
+  FILTER (?v != ?v2)
+}
+
+#@rule R13 violation
+#@msg Route Table {rl}에 목적지 {dest} 경로가 중복 등록되어 있습니다. 이미 있는 목적지는 다시 추가할 수 없습니다.
+SELECT ?focus ?rl ?dest WHERE {
+  ?rt ncp:hasRoute ?focus , ?o ; rdfs:label ?rl .
+  ?focus ncp:destination ?dest ; ncp:netStart ?s ; ncp:prefixLength ?p ; ncp:targetType ?t1 .
+  ?o ncp:netStart ?s ; ncp:prefixLength ?p ; ncp:targetType ?t2 .
+  FILTER (?o != ?focus)
+  FILTER (!(?t1 = ncp:IGW && ?t2 = ncp:NATGW) && !(?t1 = ncp:NATGW && ?t2 = ncp:IGW))
+}
+
+#@rule R13 violation
+#@msg 목적지 CIDR 형식 오류: {err}
+SELECT ?focus ?err WHERE { ?focus a ncp:Route ; ncp:cidrValid false ; ncp:cidrError ?err . }
+
+#@rule R13 pass
+#@msg {dest} → {tl} (자동 생성 규칙)
+SELECT ?focus ?dest ?tl WHERE { ?focus a ncp:Route ; ncp:autoCreated true ; ncp:destination ?dest ; ncp:targetType ?t . ?t rdfs:label ?tl . }
+
+#@rule R13 pass
+#@msg {dest} → {tl} {tname}
+SELECT ?focus ?dest ?tl ?tname WHERE { ?focus a ncp:Route ; ncp:destination ?dest ; ncp:targetType ?t ; ncp:target ?x . ?t rdfs:label ?tl . ?x rdfs:label ?tname . }
+
+#@rule R13 pass
+#@msg {dest} → {tl} (VPC Peering 경로는 R37, VGW 대상 세부 설정은 연결 서비스 쪽에서 확인)
+SELECT ?focus ?dest ?tl WHERE { ?focus a ncp:Route ; ncp:destination ?dest ; ncp:targetType ?t . ?t rdfs:label ?tl . }
+
+# ---------------------------------------------------------------- R14
+#@rule R14 target
+#@na NAT Gateway를 대상으로 하는 경로가 있는 Route Table이 없습니다.
+SELECT DISTINCT ?focus WHERE { ?focus ncp:hasRoute ?r . ?r a ncp:NatRoute . }
+
+#@rule R14 violation
+#@msg NAT 경로가 있는 Route Table에 NAT Gateway 전용 Subnet {sname}이(가) 연관되어 있습니다. 이 상태에서는 NAT 경로를 추가할 수 없습니다.
+SELECT ?focus ?sname WHERE {
+  ?focus ncp:hasRoute ?r ; ncp:associatedSubnet ?s . ?r a ncp:NatRoute .
+  ?s a ncp:NatGatewaySubnet ; rdfs:label ?sname .
+}
+
+#@rule R14 pass
+#@msg 연관 Subnet에 NAT Gateway 전용 Subnet이 없음
+SELECT ?focus WHERE { ?focus ncp:hasRoute ?r . ?r a ncp:NatRoute . }
+
+# ---------------------------------------------------------------- R15
+#@rule R15 target
+#@na NAT 경로가 있는 공인 Route Table이 없습니다.
+SELECT DISTINCT ?focus WHERE { ?focus a ncp:PublicRouteTable ; ncp:hasRoute ?r . ?r a ncp:NatRoute . }
+
+#@rule R15 violation
+#@msg 공인 Route Table에 IGW 경로와 NAT Gateway 경로가 같은 목적지 {d}로 겹칩니다. NAT Gateway로 보내려면 IGW 기본 경로를 먼저 제거해야 합니다.
+SELECT ?focus ?d WHERE {
+  ?focus a ncp:PublicRouteTable ; ncp:hasRoute ?a , ?b .
+  ?a ncp:targetType ncp:IGW ; ncp:netStart ?s ; ncp:prefixLength ?p ; ncp:destination ?d .
+  ?b ncp:targetType ncp:NATGW ; ncp:netStart ?s ; ncp:prefixLength ?p .
+}
+
+#@rule R15 pass
+#@msg IGW 경로와 NAT 경로의 목적지가 겹치지 않음
+SELECT ?focus WHERE { ?focus a ncp:PublicRouteTable . }
+
+# ---------------------------------------------------------------- R16
+#@rule R16 target
+#@na Private Subnet에 인터넷 아웃바운드가 필요한 서버가 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:Server ; ncp:inSubnet ?s . ?s a ncp:PrivateSubnet .
+  FILTER NOT EXISTS { ?focus ncp:requiresInternetOutbound false }
+}
+
+#@rule R16 missing
+#@msg 인터넷 아웃바운드 필요 여부가 정해지지 않아 판단을 보류합니다. 값이 없는 것을 '필요 없음'으로 간주하지 않습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:Server ; ncp:inSubnet ?s . ?s a ncp:PrivateSubnet .
+  FILTER NOT EXISTS { ?focus ncp:requiresInternetOutbound ?x }
+}
+
+#@rule R16 violation
+#@msg 인터넷 아웃바운드가 필요하지만 Subnet {sname}의 Route Table {rl}에 0.0.0.0/0 → NAT Gateway 경로가 없습니다.
+SELECT ?focus ?sname ?rl WHERE {
+  ?focus a ncp:Server ; ncp:requiresInternetOutbound true ; ncp:inSubnet ?s .
+  ?s a ncp:PrivateSubnet ; rdfs:label ?sname ; ncp:routeTable ?rt . ?rt rdfs:label ?rl .
+  FILTER NOT EXISTS { ?rt ncp:hasRoute ?r . ?r a ncp:NatRoute ; ncp:prefixLength 0 . }
+}
+
+#@rule R16 violation
+#@msg 0.0.0.0/0 경로의 대상 {nname}은(는) 사설 NAT Gateway입니다. 사설 NAT Gateway는 공인 IP가 없어 인터넷 아웃바운드에 쓸 수 없습니다.
+SELECT ?focus ?nname WHERE {
+  ?focus a ncp:Server ; ncp:requiresInternetOutbound true ; ncp:inSubnet ?s .
+  ?s a ncp:PrivateSubnet ; ncp:routeTable ?rt . ?rt ncp:hasRoute ?r .
+  ?r a ncp:NatRoute ; ncp:prefixLength 0 ; ncp:target ?n . ?n a ncp:PrivateNatGateway ; rdfs:label ?nname .
+}
+
+#@rule R16 pass
+#@msg Route Table {rl}: 0.0.0.0/0 → 공인 NAT Gateway {nname}
+SELECT ?focus ?rl ?nname WHERE {
+  ?focus a ncp:Server ; ncp:inSubnet ?s . ?s ncp:routeTable ?rt . ?rt rdfs:label ?rl ; ncp:hasRoute ?r .
+  ?r a ncp:NatRoute ; ncp:prefixLength 0 ; ncp:target ?n . ?n a ncp:PublicNatGateway ; rdfs:label ?nname .
+}
+
+# ---------------------------------------------------------------- R17
+#@rule R17 target
+#@na 공인 IP가 할당된 서버가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:ServerWithPublicIP . }
+
+#@rule R17 missing
+#@msg 서버 Subnet의 유형 정보가 없어 공인 IP 할당 가능 여부를 판단할 수 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:ServerWithPublicIP .
+  FILTER NOT EXISTS { ?focus ncp:inSubnet ?s . ?s ncp:subnetType ?t . }
+}
+
+#@rule R17 violation
+#@msg Private Subnet {sname}의 서버에 공인 IP {ip}가 할당되어 있습니다. Internet Gateway가 연결된 Subnet만 공인 IP를 신청할 수 있습니다.
+SELECT ?focus ?sname ?ip WHERE {
+  ?focus a ncp:ServerWithPublicIP ; ncp:inSubnet ?s ; ncp:hasPublicIp ?p .
+  ?s a ncp:PrivateSubnet ; rdfs:label ?sname . ?p rdfs:label ?ip .
+}
+
+#@rule R17 pass
+#@msg Public Subnet {sname}의 서버에 공인 IP {ip} 할당 (OWL 추론: ServerWithPublicIP, PublicSubnet)
+SELECT ?focus ?sname ?ip WHERE {
+  ?focus a ncp:ServerWithPublicIP ; ncp:inSubnet ?s ; ncp:hasPublicIp ?p . ?s rdfs:label ?sname . ?p rdfs:label ?ip .
+}
+
+# ---------------------------------------------------------------- R18
+#@rule R18 target
+#@na Public Subnet에 인터넷 통신이 필요한 서버가 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:Server ; ncp:inSubnet ?s . ?s a ncp:PublicSubnet .
+  FILTER NOT EXISTS { ?focus ncp:requiresInternetOutbound false }
+}
+
+#@rule R18 missing
+#@msg 인터넷 통신 필요 여부가 정해지지 않았고 공인 IP도 없습니다. 필요하다면 공인 IP를 할당해야 합니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:Server ; ncp:inSubnet ?s . ?s a ncp:PublicSubnet .
+  FILTER NOT EXISTS { ?focus ncp:requiresInternetOutbound ?x }
+  FILTER NOT EXISTS { ?focus ncp:hasPublicIp ?p }
+}
+
+#@rule R18 violation
+#@msg Public Subnet {sname}의 서버가 인터넷 통신이 필요하지만 공인 IP가 없고 NAT 기본 경로도 없습니다. Public Subnet 서버는 공인 IP를 할당받아 인터넷과 통신합니다.
+SELECT ?focus ?sname WHERE {
+  ?focus a ncp:Server ; ncp:requiresInternetOutbound true ; ncp:inSubnet ?s .
+  ?s a ncp:PublicSubnet ; rdfs:label ?sname .
+  FILTER NOT EXISTS { ?focus ncp:hasPublicIp ?p }
+  FILTER NOT EXISTS { ?s ncp:routeTable ?rt . ?rt ncp:hasRoute ?r . ?r a ncp:NatRoute ; ncp:prefixLength 0 . }
+}
+
+#@rule R18 pass
+#@msg 공인 IP {ip}로 인터넷 통신
+SELECT ?focus ?ip WHERE { ?focus a ncp:Server ; ncp:hasPublicIp ?p . ?p rdfs:label ?ip . }
+
+#@rule R18 pass
+#@msg 공인 IP 없이 Route Table의 0.0.0.0/0 → NAT Gateway 경로로 아웃바운드
+SELECT ?focus WHERE { ?focus a ncp:Server ; ncp:inSubnet ?s . ?s ncp:routeTable ?rt . ?rt ncp:hasRoute ?r . ?r a ncp:NatRoute ; ncp:prefixLength 0 . }
+
+# ---------------------------------------------------------------- R19
+#@rule R19 target
+#@na 공인 IP가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:PublicIP . }
+
+#@rule R19 advisory
+#@msg 공인 IP {ip}가 어떤 자원에도 할당되지 않았습니다. 미할당이어도 보유 기간 동안 요금이 부과되니 쓰지 않으면 반납하세요.
+SELECT ?focus ?ip WHERE { ?focus a ncp:PublicIP ; rdfs:label ?ip . FILTER NOT EXISTS { ?focus ncp:assignedTo ?x } }
+
+#@rule R19 pass
+#@msg {to}에 할당됨
+SELECT ?focus ?to WHERE { ?focus a ncp:PublicIP ; ncp:assignedTo ?x . ?x rdfs:label ?to . }
+
+#@rule R19 pass
+#@msg 미할당 (권고 참고)
+SELECT ?focus WHERE { ?focus a ncp:PublicIP . }
+
+# ---------------------------------------------------------------- R20
+#@rule R20 target
+#@na 서버가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Server . }
+
+#@rule R20 missing
+#@msg 서버 Subnet의 용도 정보가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Server . FILTER NOT EXISTS { ?focus ncp:inSubnet ?s . ?s ncp:usage ?u . } }
+
+#@rule R20 violation
+#@msg 서버가 '{ul}' Subnet {sname}에 있습니다. 전용 용도 Subnet에는 일반 서버를 두지 않습니다.
+SELECT ?focus ?ul ?sname WHERE {
+  ?focus a ncp:Server ; ncp:inSubnet ?s . ?s a ncp:DedicatedSubnet ; rdfs:label ?sname ; ncp:usage ?u . ?u rdfs:label ?ul .
+}
+
+#@rule R20 pass
+#@msg 일반 용도 Subnet {sname}에 위치
+SELECT ?focus ?sname WHERE { ?focus a ncp:Server ; ncp:inSubnet ?s . ?s rdfs:label ?sname . }
+
+# ---------------------------------------------------------------- R21
+#@rule R21 target
+#@na 사설 IP를 직접 지정한 서버가 없습니다(모두 자동 할당).
+SELECT ?focus WHERE { ?focus a ncp:Server ; ncp:privateIp ?ip . }
+
+#@rule R21 missing
+#@msg 서버 Subnet의 CIDR 정보가 없거나 형식 오류라 사설 IP 범위를 판단할 수 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:Server ; ncp:privateIp ?ip .
+  FILTER NOT EXISTS { ?focus ncp:ipError ?e }
+  FILTER NOT EXISTS { ?focus ncp:inSubnet ?s . ?s ncp:cidrValid true . }
+}
+
+#@rule R21 violation
+#@msg 사설 IP 형식 오류: {err}
+SELECT ?focus ?err WHERE { ?focus a ncp:Server ; ncp:ipError ?err . }
+
+#@rule R21 violation
+#@msg 사설 IP {ip}가 Subnet {sname}({cidr}) 범위 밖입니다.
+SELECT ?focus ?ip ?sname ?cidr WHERE {
+  ?focus a ncp:Server ; ncp:privateIp ?ip ; ncp:ipNum ?n ; ncp:inSubnet ?s .
+  ?s ncp:cidrValid true ; ncp:cidr ?cidr ; ncp:netStart ?a ; ncp:netEnd ?b ; rdfs:label ?sname .
+  FILTER (?n < ?a || ?n > ?b)
+}
+
+#@rule R21 violation
+#@msg 사설 IP {ip}는 Subnet {sname}({cidr})의 예약 IP입니다(네트워크 주소, 브로드캐스트 주소, 앞쪽 관리용 IP 5개는 사용할 수 없음).
+SELECT ?focus ?ip ?sname ?cidr WHERE {
+  ?focus a ncp:Server ; ncp:privateIp ?ip ; ncp:ipNum ?n ; ncp:inSubnet ?s .
+  ?s ncp:cidrValid true ; ncp:cidr ?cidr ; ncp:netStart ?a ; ncp:netEnd ?b ; rdfs:label ?sname .
+  FILTER (?n = ?a || ?n = ?b || (?n > ?a && ?n <= ?a + 5))
+}
+
+#@rule R21 pass
+#@msg 사설 IP {ip}: Subnet {cidr} 안의 사용 가능한 주소
+SELECT ?focus ?ip ?cidr WHERE { ?focus a ncp:Server ; ncp:privateIp ?ip ; ncp:inSubnet ?s . ?s ncp:cidr ?cidr . }
+
+# ---------------------------------------------------------------- R22
+#@rule R22 target
+#@na 사설 IP를 직접 지정한 서버가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Server ; ncp:ipNum ?n . }
+
+#@rule R22 violation
+#@msg 사설 IP {ip}를 같은 VPC의 서버 {oname}도 사용합니다.
+SELECT ?focus ?ip ?oname WHERE {
+  ?focus a ncp:Server ; ncp:privateIp ?ip ; ncp:ipNum ?n ; ncp:inVpc ?v .
+  ?o a ncp:Server ; ncp:ipNum ?n ; ncp:inVpc ?v ; rdfs:label ?oname .
+  FILTER (?o != ?focus)
+}
+
+#@rule R22 pass
+#@msg 사설 IP {ip} 중복 없음
+SELECT ?focus ?ip WHERE { ?focus a ncp:Server ; ncp:privateIp ?ip . }
+
+# ---------------------------------------------------------------- R23
+#@rule R23 target
+#@na CIDR 형식이 올바른 Subnet이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:Subnet ; ncp:usableIpCount ?cap . }
+
+#@rule R23 violation
+#@msg Subnet에 IP가 필요한 자원이 {n}개인데 사용 가능 IP는 {cap}개뿐입니다.
+SELECT ?focus ?cap (COUNT(DISTINCT ?x) AS ?n) WHERE {
+  ?focus a ncp:Subnet ; ncp:usableIpCount ?cap . ?x ncp:inSubnet ?focus .
+} GROUP BY ?focus ?cap HAVING (COUNT(DISTINCT ?x) > ?cap)
+
+#@rule R23 pass
+#@msg 사용 가능 IP {cap}개 중 {n}개 사용 예정
+SELECT ?focus ?cap (COUNT(DISTINCT ?x) AS ?n) WHERE {
+  ?focus a ncp:Subnet ; ncp:usableIpCount ?cap .
+  OPTIONAL { ?x ncp:inSubnet ?focus . }
+} GROUP BY ?focus ?cap
+
+# ---------------------------------------------------------------- R24
+#@rule R24 target
+#@na 인터넷 아웃바운드가 필요한 Private Subnet 서버가 없으므로, NAT Gateway가 없어도 문제가 아닙니다.
+SELECT DISTINCT ?focus WHERE {
+  ?srv a ncp:Server ; ncp:inSubnet ?s ; ncp:inVpc ?focus . ?s a ncp:PrivateSubnet .
+  FILTER NOT EXISTS { ?srv ncp:requiresInternetOutbound false }
+}
+
+#@rule R24 missing
+#@msg Private Subnet 서버 {n}대의 인터넷 필요 여부가 정해지지 않아 NAT Gateway가 필요한지 판단할 수 없습니다.
+SELECT ?focus (COUNT(DISTINCT ?srv) AS ?n) WHERE {
+  ?srv a ncp:Server ; ncp:inSubnet ?s ; ncp:inVpc ?focus . ?s a ncp:PrivateSubnet .
+  FILTER NOT EXISTS { ?srv ncp:requiresInternetOutbound ?x }
+  FILTER NOT EXISTS { ?nat a ncp:PublicNatGateway ; ncp:inVpc ?focus . }
+} GROUP BY ?focus
+
+#@rule R24 violation
+#@msg VPC {vname}에 인터넷 아웃바운드가 필요한 Private Subnet 서버가 {n}대 있지만 공인 NAT Gateway가 없습니다.
+SELECT ?focus ?vname (COUNT(DISTINCT ?srv) AS ?n) WHERE {
+  ?srv a ncp:Server ; ncp:requiresInternetOutbound true ; ncp:inSubnet ?s ; ncp:inVpc ?focus .
+  ?s a ncp:PrivateSubnet . ?focus rdfs:label ?vname .
+  FILTER NOT EXISTS { ?nat a ncp:PublicNatGateway ; ncp:inVpc ?focus . }
+} GROUP BY ?focus ?vname
+
+#@rule R24 pass
+#@msg 공인 NAT Gateway {nname} 있음 (OWL 속성 체인으로 NAT Gateway의 VPC 추론)
+SELECT ?focus ?nname WHERE { ?nat a ncp:PublicNatGateway ; ncp:inVpc ?focus ; rdfs:label ?nname . }
+
+# ================================================================ 확장 규칙
+# ---------------------------------------------------------------- R25
+#@rule R25 target
+#@na Load Balancer가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:LoadBalancer . }
+
+#@rule R25 missing
+#@msg Load Balancer의 Subnet, 네트워크 유형 또는 Subnet의 유형·용도 정보가 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:LoadBalancer .
+  FILTER NOT EXISTS { ?focus ncp:networkType ?t ; ncp:inSubnet ?s . ?s ncp:subnetType ?st ; ncp:usage ?u . }
+}
+
+#@rule R25 violation
+#@msg Load Balancer가 용도 '{ul}'인 Subnet {sname}에 있습니다. Load Balancer 전용 Subnet이어야 합니다.
+SELECT ?focus ?ul ?sname WHERE {
+  ?focus a ncp:LoadBalancer ; ncp:inSubnet ?s . ?s rdfs:label ?sname ; ncp:usage ?u . ?u rdfs:label ?ul .
+  FILTER NOT EXISTS { ?s a ncp:LoadBalancerSubnet }
+}
+
+#@rule R25 violation
+#@msg 네트워크 유형이 {tl}인 Load Balancer가 {stl} Subnet {sname}에 있습니다. Private IP 로드밸런서는 Private LB Subnet, Public IP 로드밸런서는 Public LB Subnet에만 만들 수 있습니다.
+SELECT ?focus ?tl ?stl ?sname WHERE {
+  ?focus a ncp:LoadBalancer ; ncp:networkType ?t ; ncp:inSubnet ?s .
+  ?s ncp:subnetType ?st ; rdfs:label ?sname . ?t rdfs:label ?tl . ?st rdfs:label ?stl .
+  FILTER (?t != ?st)
+}
+
+#@rule R25 pass
+#@msg {tl} Load Balancer, 같은 유형의 LB 전용 Subnet {sname}
+SELECT ?focus ?tl ?sname WHERE { ?focus a ncp:LoadBalancer ; ncp:networkType ?t ; ncp:inSubnet ?s . ?t rdfs:label ?tl . ?s rdfs:label ?sname . }
+
+# ---------------------------------------------------------------- R26
+#@rule R26 target
+#@na Load Balancer 전용 Subnet이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:LoadBalancerSubnet ; ncp:prefixLength ?p . }
+
+#@rule R26 advisory
+#@msg Load Balancer 전용 Subnet이 /{p}입니다. C 클래스(/24) 규모를 권장합니다.
+SELECT ?focus ?p WHERE { ?focus a ncp:LoadBalancerSubnet ; ncp:prefixLength ?p . FILTER (?p != 24) }
+
+#@rule R26 pass
+#@msg Load Balancer 전용 Subnet /{p}
+SELECT ?focus ?p WHERE { ?focus a ncp:LoadBalancerSubnet ; ncp:prefixLength ?p . }
+
+# ---------------------------------------------------------------- R27
+#@rule R27 target
+#@na Target Group 서버가 지정된 Load Balancer가 없습니다.
+SELECT DISTINCT ?focus WHERE { ?focus a ncp:LoadBalancer ; ncp:lbTarget ?t . }
+
+#@rule R27 violation
+#@msg 대상 서버 {tname}이(가) Load Balancer와 다른 VPC({tv})에 있습니다.
+SELECT ?focus ?tname ?tv WHERE {
+  ?focus a ncp:LoadBalancer ; ncp:inVpc ?v ; ncp:lbTarget ?t . ?t ncp:inVpc ?v2 ; rdfs:label ?tname . ?v2 rdfs:label ?tv .
+  FILTER (?v != ?v2)
+}
+
+#@rule R27 pass
+#@msg 대상 서버 {n}대가 모두 같은 VPC
+SELECT ?focus (COUNT(DISTINCT ?t) AS ?n) WHERE { ?focus a ncp:LoadBalancer ; ncp:lbTarget ?t . } GROUP BY ?focus
+
+# ---------------------------------------------------------------- R28
+#@rule R28 target
+#@na Public 도메인을 쓰는 Cloud DB가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:CloudDB ; ncp:publicDomain true . }
+
+#@rule R28 missing
+#@msg DB Subnet의 유형 정보가 없어 Public 도메인 사용 가능 여부를 판단할 수 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:CloudDB ; ncp:publicDomain true . FILTER NOT EXISTS { ?focus ncp:inSubnet ?s . ?s ncp:subnetType ?t . } }
+
+#@rule R28 violation
+#@msg Private Subnet {sname}의 DB에 Public 도메인을 설정했습니다. Public 도메인은 Public Subnet에 만든 DB 서버에서만 신청할 수 있습니다.
+SELECT ?focus ?sname WHERE { ?focus a ncp:CloudDB ; ncp:publicDomain true ; ncp:inSubnet ?s . ?s a ncp:PrivateSubnet ; rdfs:label ?sname . }
+
+#@rule R28 pass
+#@msg Public Subnet {sname}의 DB, Public 도메인 신청 가능 (외부 통신량은 네트워크 사용량으로 과금)
+SELECT ?focus ?sname WHERE { ?focus a ncp:CloudDB ; ncp:inSubnet ?s . ?s rdfs:label ?sname . }
+
+# ---------------------------------------------------------------- R29
+#@rule R29 target
+#@na 멀티존 Cloud DB가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:CloudDB ; ncp:multiZone true . }
+
+#@rule R29 missing
+#@msg 멀티존인데 Standby Master Subnet이 지정되지 않았습니다(멀티존이면 필수).
+SELECT ?focus WHERE { ?focus a ncp:CloudDB ; ncp:multiZone true . FILTER NOT EXISTS { ?focus ncp:standbySubnet ?s } FILTER NOT EXISTS { ?focus ncp:dangling ?d } }
+
+#@rule R29 violation
+#@msg Standby Subnet {sb}이(가) Master Subnet과 같은 Zone({zl})입니다. Standby Master Subnet은 Zone이 달라야 합니다.
+SELECT ?focus ?sb ?zl WHERE {
+  ?focus a ncp:CloudDB ; ncp:multiZone true ; ncp:inSubnet ?m ; ncp:standbySubnet ?s .
+  ?m ncp:inZone ?z . ?s ncp:inZone ?z ; rdfs:label ?sb . ?z rdfs:label ?zl .
+}
+
+#@rule R29 violation
+#@msg Master Subnet은 {ml}, Standby Subnet {sb}은(는) {sl}입니다. 두 Subnet의 Public/Private 유형이 같아야 합니다.
+SELECT ?focus ?ml ?sb ?sl WHERE {
+  ?focus a ncp:CloudDB ; ncp:multiZone true ; ncp:inSubnet ?m ; ncp:standbySubnet ?s .
+  ?m ncp:subnetType ?mt . ?s ncp:subnetType ?stt ; rdfs:label ?sb . ?mt rdfs:label ?ml . ?stt rdfs:label ?sl .
+  FILTER (?mt != ?stt)
+}
+
+#@rule R29 pass
+#@msg Standby Subnet {sb}: 다른 Zone, 같은 유형
+SELECT ?focus ?sb WHERE { ?focus a ncp:CloudDB ; ncp:standbySubnet ?s . ?s rdfs:label ?sb . }
+
+# ---------------------------------------------------------------- R30
+#@rule R30 target
+#@na ACG가 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:AccessControlGroup . }
+
+#@rule R30 violation
+#@msg ACG가 적용된 자원 {rname}에 ACG가 {n}개 적용되어 있습니다. 네트워크 인터페이스당 ACG는 3개까지입니다.
+SELECT ?focus ?rname ?n WHERE {
+  { SELECT ?x (COUNT(DISTINCT ?a) AS ?n) WHERE { ?x ncp:hasAcg ?a . } GROUP BY ?x HAVING (COUNT(DISTINCT ?a) > 3) }
+  ?x ncp:hasAcg ?focus ; rdfs:label ?rname .
+}
+
+#@rule R30 violation
+#@msg Inbound 규칙이 {n}개입니다. ACG 하나에 Inbound 규칙은 50개까지입니다.
+SELECT ?focus (COUNT(DISTINCT ?r) AS ?n) WHERE { ?focus a ncp:AccessControlGroup ; ncp:hasRule ?r . ?r a ncp:InboundRule . } GROUP BY ?focus HAVING (COUNT(DISTINCT ?r) > 50)
+
+#@rule R30 violation
+#@msg Outbound 규칙이 {n}개입니다. ACG 하나에 Outbound 규칙은 50개까지입니다.
+SELECT ?focus (COUNT(DISTINCT ?r) AS ?n) WHERE { ?focus a ncp:AccessControlGroup ; ncp:hasRule ?r . ?r a ncp:OutboundRule . } GROUP BY ?focus HAVING (COUNT(DISTINCT ?r) > 50)
+
+#@rule R30 violation
+#@msg VPC {vname}의 ACG가 {n}개입니다. VPC당 ACG는 500개까지입니다.
+SELECT ?focus ?vname ?n WHERE {
+  { SELECT ?v (COUNT(DISTINCT ?a) AS ?n) WHERE { ?a a ncp:AccessControlGroup ; ncp:inVpc ?v . } GROUP BY ?v HAVING (COUNT(DISTINCT ?a) > 500) }
+  ?focus a ncp:AccessControlGroup ; ncp:inVpc ?v . ?v rdfs:label ?vname .
+}
+
+#@rule R30 pass
+#@msg 규칙 {n}개 (Inbound·Outbound 각 50개 한도)
+SELECT ?focus (COUNT(DISTINCT ?r) AS ?n) WHERE { ?focus a ncp:AccessControlGroup . OPTIONAL { ?focus ncp:hasRule ?r } } GROUP BY ?focus
+
+# ---------------------------------------------------------------- R31
+#@rule R31 target
+#@na ACG나 Network ACL이 적용된 자원이 없습니다.
+SELECT DISTINCT ?focus WHERE { { ?focus ncp:hasAcg ?a } UNION { ?focus ncp:networkAcl ?n } }
+
+#@rule R31 violation
+#@msg 다른 VPC({av})의 ACG {aname}이(가) 적용되어 있습니다.
+SELECT ?focus ?aname ?av WHERE {
+  ?focus ncp:hasAcg ?a ; ncp:inVpc ?v . ?a ncp:inVpc ?v2 ; rdfs:label ?aname . ?v2 rdfs:label ?av .
+  FILTER (?v != ?v2)
+}
+
+#@rule R31 violation
+#@msg 다른 VPC({nv})의 Network ACL {nname}이(가) 적용되어 있습니다.
+SELECT ?focus ?nname ?nv WHERE {
+  ?focus ncp:networkAcl ?n ; ncp:inVpc ?v . ?n ncp:inVpc ?v2 ; rdfs:label ?nname . ?v2 rdfs:label ?nv .
+  FILTER (?v != ?v2)
+}
+
+#@rule R31 pass
+#@msg 같은 VPC의 ACG / Network ACL 적용
+SELECT ?focus WHERE { { ?focus ncp:hasAcg ?a } UNION { ?focus ncp:networkAcl ?n } }
+
+# ---------------------------------------------------------------- R32
+#@rule R32 target
+#@na ACG가 적용된 서버가 없습니다.
+SELECT DISTINCT ?focus WHERE { ?focus a ncp:Server ; ncp:hasAcg ?a . }
+
+#@rule R32 violation
+#@msg 인터넷 아웃바운드가 필요한데 적용된 ACG 어디에도 0.0.0.0/0으로 가는 Outbound 허용 규칙이 없습니다. 서버가 보내는 요청 패킷이 차단됩니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:Server ; ncp:requiresInternetOutbound true ; ncp:hasAcg ?any .
+  FILTER NOT EXISTS {
+    ?focus ncp:hasAcg ?a . ?a ncp:hasRule ?r . ?r a ncp:OutboundRule ; ncp:peerStart 0 ; ncp:peerEnd ?e .
+    FILTER (?e >= 4294967295)
+  }
+}
+
+#@rule R32 advisory
+#@msg 적용된 ACG {aname}에 Outbound 규칙이 하나도 없습니다. 사용자가 만든 ACG에는 기본 규칙이 없으니 필요한 Outbound 규칙을 추가하세요.
+SELECT ?focus ?aname WHERE {
+  ?focus a ncp:Server ; ncp:hasAcg ?a . ?a rdfs:label ?aname .
+  FILTER NOT EXISTS { ?a a ncp:DefaultAcg }
+  FILTER NOT EXISTS { ?a ncp:hasRule ?r . ?r a ncp:OutboundRule . }
+}
+
+#@rule R32 pass
+#@msg 적용된 ACG에 필요한 Outbound 허용 규칙 있음
+SELECT ?focus WHERE { ?focus a ncp:Server ; ncp:hasAcg ?a . }
+
+# ---------------------------------------------------------------- R33
+#@rule R33 target
+#@na ACG·Network ACL 규칙이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:SecurityRule . FILTER NOT EXISTS { ?focus ncp:autoCreated true } }
+
+#@rule R33 violation
+#@msg 규칙 형식 오류: {err}
+SELECT ?focus ?err WHERE { ?focus a ncp:SecurityRule ; ncp:ruleError ?err . }
+
+#@rule R33 violation
+#@msg Network ACL 규칙 우선순위 {p}는 허용 범위(0~199)를 벗어납니다.
+SELECT ?focus ?p WHERE { ?focus a ncp:NaclRule ; ncp:priority ?p . FILTER (?p < 0 || ?p > 199) }
+
+#@rule R33 violation
+#@msg 접근 소스/목적지로 지정한 ACG {d}가 구성안에 없습니다.
+SELECT ?focus ?d WHERE { ?focus a ncp:AcgRule ; ncp:dangling ?d . }
+
+#@rule R33 pass
+#@msg 규칙 형식 정상
+SELECT ?focus WHERE { ?focus a ncp:SecurityRule . }
+
+# ---------------------------------------------------------------- R34
+#@rule R34 target
+#@na 등록된 통신 요구사항이 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:CommunicationRequirement . }
+
+#@rule R34 missing
+#@msg 출발지 또는 목적지({d})가 구성안에 없어 경로를 판단할 수 없습니다. 정보가 없는 것이지 오류로 단정하지 않습니다.
+SELECT ?focus ?d WHERE { ?focus a ncp:CommunicationRequirement ; ncp:dangling ?d . }
+
+#@rule R34 missing
+#@msg TCP/UDP 통신인데 포트가 지정되지 않았습니다.
+SELECT ?focus WHERE { ?focus a ncp:CommunicationRequirement ; ncp:protocol ?p . FILTER (?p != "ICMP") FILTER NOT EXISTS { ?focus ncp:port ?x } }
+
+#@rule R34 missing
+#@msg 출발지 또는 목적지 자원의 Subnet을 알 수 없어 경로를 판단할 수 없습니다.
+SELECT ?focus WHERE {
+  ?focus a ncp:CommunicationRequirement .
+  { ?focus ncp:srcKind "RESOURCE" . FILTER NOT EXISTS { ?focus ncp:srcVpc ?v } }
+  UNION { ?focus ncp:dstKind "RESOURCE" . FILTER NOT EXISTS { ?focus ncp:dstVpc ?v } }
+}
+
+#@rule R34 violation
+#@msg {sv} → {dv}: 서로 다른 VPC인데 {sv}가 요청하고 {dv}가 수락한 VPC Peering이 없습니다. VPC Peering은 전이적으로 연결되지 않습니다.
+SELECT ?focus ?sv ?dv WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:srcVpc ?s ; ncp:dstVpc ?d . FILTER (?s != ?d)
+  ?s rdfs:label ?sv . ?d rdfs:label ?dv .
+  FILTER NOT EXISTS { ?p a ncp:VpcPeering ; ncp:requesterVpc ?s ; ncp:accepterVpc ?d . }
+}
+
+#@rule R34 violation
+#@msg 출발지 Subnet {ssn}의 Route Table에 목적지 대역으로 가는 VPCPEERING 경로가 없습니다.
+SELECT ?focus ?ssn WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:srcVpc ?s ; ncp:dstVpc ?d ; ncp:srcSubnet ?ss ; ncp:dstStart ?d1 ; ncp:dstEnd ?d2 . FILTER (?s != ?d)
+  ?p a ncp:VpcPeering ; ncp:requesterVpc ?s ; ncp:accepterVpc ?d . ?ss rdfs:label ?ssn .
+  FILTER NOT EXISTS { ?ss ncp:routeTable ?rt . ?rt ncp:hasRoute ?r . ?r ncp:targetType ncp:VPCPEERING ; ncp:target ?p ; ncp:netStart ?a ; ncp:netEnd ?b . FILTER (?a <= ?d1 && ?d2 <= ?b) }
+}
+
+#@rule R34 violation
+#@msg {proto} 통신은 응답이 돌아와야 하는데 {dv} → {sv} 방향 VPC Peering이 없습니다. VPC Peering은 단방향이므로 요청·수락 VPC를 바꾼 Peering이 하나 더 필요합니다.
+SELECT ?focus ?proto ?sv ?dv WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:protocol ?proto ; ncp:srcVpc ?s ; ncp:dstVpc ?d . FILTER (?s != ?d && ?proto = "TCP")
+  ?s rdfs:label ?sv . ?d rdfs:label ?dv .
+  FILTER NOT EXISTS { ?p a ncp:VpcPeering ; ncp:requesterVpc ?d ; ncp:accepterVpc ?s . }
+}
+
+#@rule R34 violation
+#@msg 목적지 Subnet {dsn}의 Route Table에 출발지 대역으로 돌아가는 VPCPEERING 경로가 없습니다(TCP 응답 경로).
+SELECT ?focus ?dsn WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:protocol "TCP" ; ncp:srcVpc ?s ; ncp:dstVpc ?d ; ncp:dstSubnet ?ds ; ncp:srcStart ?s1 ; ncp:srcEnd ?s2 . FILTER (?s != ?d)
+  ?p a ncp:VpcPeering ; ncp:requesterVpc ?d ; ncp:accepterVpc ?s . ?ds rdfs:label ?dsn .
+  FILTER NOT EXISTS { ?ds ncp:routeTable ?rt . ?rt ncp:hasRoute ?r . ?r ncp:targetType ncp:VPCPEERING ; ncp:target ?p ; ncp:netStart ?a ; ncp:netEnd ?b . FILTER (?a <= ?s1 && ?s2 <= ?b) }
+}
+
+#@rule R34 violation
+#@msg 인터넷에서 Private Subnet {dsn}의 {dname}에 직접 접근할 수 없습니다. Private Subnet은 내부 통신만 가능합니다. Public IP Load Balancer를 앞에 두세요.
+SELECT ?focus ?dname ?dsn WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:srcKind "INTERNET" ; ncp:flowTo ?x ; ncp:dstSubnet ?ds .
+  ?ds a ncp:PrivateSubnet ; rdfs:label ?dsn . ?x rdfs:label ?dname .
+}
+
+#@rule R34 violation
+#@msg 인터넷에서 {dname}에 접근하려면 공인 IP가 필요하지만 할당되어 있지 않습니다.
+SELECT ?focus ?dname WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:srcKind "INTERNET" ; ncp:flowTo ?x ; ncp:dstSubnet ?ds .
+  ?x a ncp:Server ; rdfs:label ?dname . ?ds a ncp:PublicSubnet .
+  FILTER NOT EXISTS { ?x ncp:hasPublicIp ?p }
+}
+
+#@rule R34 violation
+#@msg 인터넷에서 DB {dname}에 접근하려면 Public 도메인이 필요합니다.
+SELECT ?focus ?dname WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:srcKind "INTERNET" ; ncp:flowTo ?x . ?x a ncp:CloudDB ; rdfs:label ?dname .
+  FILTER NOT EXISTS { ?x ncp:publicDomain true }
+}
+
+#@rule R34 violation
+#@msg 인터넷에서 Private IP Load Balancer {dname}에 접근할 수 없습니다. VPC 외부에서는 접근할 수 없는 유형입니다.
+SELECT ?focus ?dname WHERE { ?focus a ncp:CommunicationRequirement ; ncp:srcKind "INTERNET" ; ncp:flowTo ?x . ?x a ncp:PrivateLoadBalancer ; rdfs:label ?dname . }
+
+#@rule R34 violation
+#@msg Private Subnet {ssn}에서 인터넷으로 나가려면 Route Table에 0.0.0.0/0 → 공인 NAT Gateway 경로가 필요합니다.
+SELECT ?focus ?ssn WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:dstKind "INTERNET" ; ncp:srcSubnet ?ss . ?ss a ncp:PrivateSubnet ; rdfs:label ?ssn .
+  FILTER NOT EXISTS { ?ss ncp:routeTable ?rt . ?rt ncp:hasRoute ?r . ?r a ncp:NatRoute ; ncp:prefixLength 0 ; ncp:target ?n . ?n a ncp:PublicNatGateway . }
+}
+
+#@rule R34 violation
+#@msg Public Subnet의 서버 {sname}이(가) 인터넷으로 나가려면 공인 IP가 필요합니다.
+SELECT ?focus ?sname WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:dstKind "INTERNET" ; ncp:flowFrom ?x ; ncp:srcSubnet ?ss .
+  ?x a ncp:Server ; rdfs:label ?sname . ?ss a ncp:PublicSubnet .
+  FILTER NOT EXISTS { ?x ncp:hasPublicIp ?p }
+  FILTER NOT EXISTS { ?ss ncp:routeTable ?rt . ?rt ncp:hasRoute ?r . ?r a ncp:NatRoute ; ncp:prefixLength 0 . }
+}
+
+#@rule R34 violation
+#@msg 온프레미스 대역으로 가는 경로가 없습니다. Subnet {xsn}의 Route Table에 해당 대역 → VGW 경로가 필요합니다.
+SELECT ?focus ?xsn WHERE {
+  ?focus a ncp:CommunicationRequirement .
+  { ?focus ncp:dstKind "ONPREM" ; ncp:srcSubnet ?xs ; ncp:dstStart ?a1 ; ncp:dstEnd ?a2 . }
+  UNION { ?focus ncp:srcKind "ONPREM" ; ncp:dstSubnet ?xs ; ncp:srcStart ?a1 ; ncp:srcEnd ?a2 . }
+  ?xs rdfs:label ?xsn .
+  FILTER NOT EXISTS { ?xs ncp:routeTable ?rt . ?rt ncp:hasRoute ?r . ?r ncp:targetType ncp:VGW ; ncp:netStart ?b1 ; ncp:netEnd ?b2 . FILTER (?b1 <= ?a1 && ?a2 <= ?b2) }
+}
+
+#@rule R34 pass
+#@msg 같은 VPC 안의 통신: LOCAL 경로로 연결
+SELECT ?focus WHERE { ?focus a ncp:CommunicationRequirement ; ncp:srcVpc ?v ; ncp:dstVpc ?v . }
+
+#@rule R34 pass
+#@msg 경로 확인 완료 ({txt})
+SELECT ?focus ?txt WHERE { ?focus a ncp:CommunicationRequirement ; ncp:endpointText ?txt . }
+
+# ---------------------------------------------------------------- R35
+#@rule R35 target
+#@na ACG가 적용된 자원(서버·DB) 사이의 통신 요구사항이 없습니다.
+SELECT DISTINCT ?focus WHERE {
+  ?focus a ncp:CommunicationRequirement .
+  { ?focus ncp:flowTo ?x . ?x ncp:hasAcg ?a . } UNION { ?focus ncp:flowFrom ?x . ?x ncp:hasAcg ?a . } UNION { ?focus ncp:flowTo ?x . ?x a ncp:CloudDB . }
+}
+
+#@rule R35 missing
+#@msg 출발지 또는 목적지의 IP 대역을 알 수 없어 ACG 허용 여부를 판단할 수 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:CommunicationRequirement . FILTER NOT EXISTS { ?focus ncp:srcStart ?a ; ncp:dstStart ?b . } }
+
+#@rule R35 missing
+#@msg DB {dname}의 ACG 정보가 구성안에 없어 Inbound 허용 여부를 판단할 수 없습니다. Cloud DB에 적용한 ACG를 입력하세요.
+SELECT ?focus ?dname WHERE { ?focus a ncp:CommunicationRequirement ; ncp:flowTo ?d . ?d a ncp:CloudDB ; rdfs:label ?dname . FILTER NOT EXISTS { ?d ncp:hasAcg ?a } }
+
+#@rule R35 violation
+#@msg 목적지 {dname}의 ACG Inbound에 이 통신({txt})을 허용하는 규칙이 없습니다. ACG는 규칙에 없는 Inbound를 차단합니다.
+SELECT ?focus ?dname ?txt WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:flowTo ?d ; ncp:protocol ?proto ; ncp:srcStart ?s1 ; ncp:srcEnd ?s2 ; ncp:endpointText ?txt .
+  OPTIONAL { ?focus ncp:port ?port }
+  ?d ncp:hasAcg ?any ; rdfs:label ?dname .
+  FILTER NOT EXISTS {
+    ?d ncp:hasAcg ?acg . ?acg ncp:hasRule ?r . ?r a ncp:InboundRule ; ncp:protocol ?rp ; ncp:portFrom ?pf ; ncp:portTo ?pt .
+    FILTER ((?rp = "ALL" || ?rp = ?proto) && (?proto = "ICMP" || !BOUND(?port) || (?pf <= ?port && ?port <= ?pt)))
+    { ?r ncp:peerStart ?a ; ncp:peerEnd ?b . FILTER (?a <= ?s1 && ?s2 <= ?b) }
+    UNION { ?r ncp:peerAcg ?pa . ?focus ncp:flowFrom ?src . ?src ncp:hasAcg ?pa . }
+    UNION { ?r ncp:peerLoadBalancer true . ?focus ncp:flowFrom ?lb . ?lb a ncp:LoadBalancer . }
+  }
+}
+
+#@rule R35 violation
+#@msg 출발지 {sname}의 ACG Outbound에 이 통신({txt})을 허용하는 규칙이 없습니다. 요청 패킷이 차단됩니다.
+SELECT ?focus ?sname ?txt WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:flowFrom ?s ; ncp:protocol ?proto ; ncp:dstStart ?d1 ; ncp:dstEnd ?d2 ; ncp:endpointText ?txt .
+  OPTIONAL { ?focus ncp:port ?port }
+  ?s ncp:hasAcg ?any ; rdfs:label ?sname .
+  FILTER NOT EXISTS {
+    ?s ncp:hasAcg ?acg . ?acg ncp:hasRule ?r . ?r a ncp:OutboundRule ; ncp:protocol ?rp ; ncp:portFrom ?pf ; ncp:portTo ?pt .
+    FILTER ((?rp = "ALL" || ?rp = ?proto) && (?proto = "ICMP" || !BOUND(?port) || (?pf <= ?port && ?port <= ?pt)))
+    { ?r ncp:peerStart ?a ; ncp:peerEnd ?b . FILTER (?a <= ?d1 && ?d2 <= ?b) }
+    UNION { ?r ncp:peerAcg ?pa . ?focus ncp:flowTo ?dst . ?dst ncp:hasAcg ?pa . }
+  }
+}
+
+#@rule R35 pass
+#@msg ACG가 이 통신({txt})을 허용 (Stateful: 응답은 자동 허용)
+SELECT ?focus ?txt WHERE { ?focus a ncp:CommunicationRequirement ; ncp:endpointText ?txt . }
+
+# ---------------------------------------------------------------- R36
+#@rule R36 target
+#@na Subnet 경계를 넘는 통신 요구사항이 없습니다.
+SELECT DISTINCT ?focus WHERE {
+  ?focus a ncp:CommunicationRequirement .
+  { ?focus ncp:srcSubnet ?a } UNION { ?focus ncp:dstSubnet ?b }
+  FILTER NOT EXISTS { ?focus ncp:srcSubnet ?x ; ncp:dstSubnet ?x . }
+}
+
+#@rule R36 missing
+#@msg 출발지 또는 목적지의 IP 대역을 알 수 없어 Network ACL 판정을 할 수 없습니다.
+SELECT ?focus WHERE { ?focus a ncp:CommunicationRequirement . FILTER NOT EXISTS { ?focus ncp:srcStart ?a ; ncp:dstStart ?b . } }
+
+#@rule R36 violation
+#@msg [요청·Inbound] 목적지 Subnet의 Network ACL {nname}에서 우선순위 {prio} 차단 규칙이 이 통신을 막습니다(그보다 앞선 허용 규칙 없음).
+SELECT ?focus ?nname ?prio WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:dstSubnet ?ds ; ncp:protocol ?proto ; ncp:srcStart ?s1 ; ncp:srcEnd ?s2 .
+  OPTIONAL { ?focus ncp:port ?port }
+  FILTER NOT EXISTS { ?focus ncp:srcSubnet ?ds }
+  ?ds ncp:networkAcl ?n . ?n rdfs:label ?nname ; ncp:hasRule ?d .
+  ?d a ncp:InboundRule ; ncp:action ncp:DENY ; ncp:priority ?prio ; ncp:protocol ?dp ; ncp:portFrom ?pf ; ncp:portTo ?pt ; ncp:peerStart ?a ; ncp:peerEnd ?b .
+  FILTER ((?dp = "ALL" || ?dp = ?proto) && (?proto = "ICMP" || !BOUND(?port) || (?pf <= ?port && ?port <= ?pt)) && ?a <= ?s2 && ?s1 <= ?b)
+  FILTER NOT EXISTS {
+    ?n ncp:hasRule ?al . ?al a ncp:InboundRule ; ncp:action ncp:ALLOW ; ncp:priority ?ap ; ncp:protocol ?alp ; ncp:portFrom ?apf ; ncp:portTo ?apt ; ncp:peerStart ?aa ; ncp:peerEnd ?ab .
+    FILTER (?ap < ?prio && (?alp = "ALL" || ?alp = ?proto) && (?proto = "ICMP" || !BOUND(?port) || (?apf <= ?port && ?port <= ?apt)) && ?aa <= ?s1 && ?s2 <= ?ab)
+  }
+}
+
+#@rule R36 violation
+#@msg [요청·Outbound] 출발지 Subnet의 Network ACL {nname}에서 우선순위 {prio} 차단 규칙이 이 통신을 막습니다.
+SELECT ?focus ?nname ?prio WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:srcSubnet ?ss ; ncp:protocol ?proto ; ncp:dstStart ?d1 ; ncp:dstEnd ?d2 .
+  OPTIONAL { ?focus ncp:port ?port }
+  FILTER NOT EXISTS { ?focus ncp:dstSubnet ?ss }
+  ?ss ncp:networkAcl ?n . ?n rdfs:label ?nname ; ncp:hasRule ?d .
+  ?d a ncp:OutboundRule ; ncp:action ncp:DENY ; ncp:priority ?prio ; ncp:protocol ?dp ; ncp:portFrom ?pf ; ncp:portTo ?pt ; ncp:peerStart ?a ; ncp:peerEnd ?b .
+  FILTER ((?dp = "ALL" || ?dp = ?proto) && (?proto = "ICMP" || !BOUND(?port) || (?pf <= ?port && ?port <= ?pt)) && ?a <= ?d2 && ?d1 <= ?b)
+  FILTER NOT EXISTS {
+    ?n ncp:hasRule ?al . ?al a ncp:OutboundRule ; ncp:action ncp:ALLOW ; ncp:priority ?ap ; ncp:protocol ?alp ; ncp:portFrom ?apf ; ncp:portTo ?apt ; ncp:peerStart ?aa ; ncp:peerEnd ?ab .
+    FILTER (?ap < ?prio && (?alp = "ALL" || ?alp = ?proto) && (?proto = "ICMP" || !BOUND(?port) || (?apf <= ?port && ?port <= ?apt)) && ?aa <= ?d1 && ?d2 <= ?ab)
+  }
+}
+
+#@rule R36 violation
+#@msg [응답·Outbound] 목적지 Subnet의 Network ACL {nname}이(가) 응답 패킷(포트 1024-65535)을 우선순위 {prio} 차단 규칙으로 막습니다. Network ACL은 Stateless라 응답 방향도 열어야 합니다.
+SELECT ?focus ?nname ?prio WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:dstSubnet ?ds ; ncp:protocol ?proto ; ncp:srcStart ?s1 ; ncp:srcEnd ?s2 . FILTER (?proto != "ICMP")
+  FILTER NOT EXISTS { ?focus ncp:srcSubnet ?ds }
+  ?ds ncp:networkAcl ?n . ?n rdfs:label ?nname ; ncp:hasRule ?d .
+  ?d a ncp:OutboundRule ; ncp:action ncp:DENY ; ncp:priority ?prio ; ncp:protocol ?dp ; ncp:portFrom ?pf ; ncp:portTo ?pt ; ncp:peerStart ?a ; ncp:peerEnd ?b .
+  FILTER ((?dp = "ALL" || ?dp = ?proto) && ?pf <= 65535 && 1024 <= ?pt && ?a <= ?s2 && ?s1 <= ?b)
+  FILTER NOT EXISTS {
+    ?n ncp:hasRule ?al . ?al a ncp:OutboundRule ; ncp:action ncp:ALLOW ; ncp:priority ?ap ; ncp:protocol ?alp ; ncp:portFrom ?apf ; ncp:portTo ?apt ; ncp:peerStart ?aa ; ncp:peerEnd ?ab .
+    FILTER (?ap < ?prio && (?alp = "ALL" || ?alp = ?proto) && ?apf <= 1024 && 65535 <= ?apt && ?aa <= ?s1 && ?s2 <= ?ab)
+  }
+}
+
+#@rule R36 violation
+#@msg [응답·Inbound] 출발지 Subnet의 Network ACL {nname}이(가) 돌아오는 응답(포트 1024-65535)을 우선순위 {prio} 차단 규칙으로 막습니다.
+SELECT ?focus ?nname ?prio WHERE {
+  ?focus a ncp:CommunicationRequirement ; ncp:srcSubnet ?ss ; ncp:protocol ?proto ; ncp:dstStart ?d1 ; ncp:dstEnd ?d2 . FILTER (?proto != "ICMP")
+  FILTER NOT EXISTS { ?focus ncp:dstSubnet ?ss }
+  ?ss ncp:networkAcl ?n . ?n rdfs:label ?nname ; ncp:hasRule ?d .
+  ?d a ncp:InboundRule ; ncp:action ncp:DENY ; ncp:priority ?prio ; ncp:protocol ?dp ; ncp:portFrom ?pf ; ncp:portTo ?pt ; ncp:peerStart ?a ; ncp:peerEnd ?b .
+  FILTER ((?dp = "ALL" || ?dp = ?proto) && ?pf <= 65535 && 1024 <= ?pt && ?a <= ?d2 && ?d1 <= ?b)
+  FILTER NOT EXISTS {
+    ?n ncp:hasRule ?al . ?al a ncp:InboundRule ; ncp:action ncp:ALLOW ; ncp:priority ?ap ; ncp:protocol ?alp ; ncp:portFrom ?apf ; ncp:portTo ?apt ; ncp:peerStart ?aa ; ncp:peerEnd ?ab .
+    FILTER (?ap < ?prio && (?alp = "ALL" || ?alp = ?proto) && ?apf <= 1024 && 65535 <= ?apt && ?aa <= ?d1 && ?d2 <= ?ab)
+  }
+}
+
+#@rule R36 pass
+#@msg Network ACL이 요청·응답 방향 모두 허용 (규칙 번호가 작을수록 먼저 적용된다고 해석)
+SELECT ?focus WHERE { ?focus a ncp:CommunicationRequirement . }
+
+# ---------------------------------------------------------------- R37
+#@rule R37 target
+#@na VPC Peering이 없습니다.
+SELECT DISTINCT ?focus WHERE { { ?focus a ncp:VpcPeering } UNION { ?focus a ncp:Route ; ncp:targetType ncp:VPCPEERING } }
+
+#@rule R37 missing
+#@msg VPCPEERING 경로의 대상 VPC Peering이 지정되지 않았습니다.
+SELECT ?focus WHERE { ?focus a ncp:Route ; ncp:targetType ncp:VPCPEERING . FILTER NOT EXISTS { ?focus ncp:target ?p } FILTER NOT EXISTS { ?focus ncp:dangling ?d } }
+
+#@rule R37 violation
+#@msg 요청 VPC와 수락 VPC가 같습니다. VPC Peering은 서로 다른 VPC를 연결합니다.
+SELECT ?focus WHERE { ?focus a ncp:VpcPeering ; ncp:requesterVpc ?v ; ncp:accepterVpc ?v . }
+
+#@rule R37 violation
+#@msg 요청 VPC({r1})와 수락 VPC({r2})의 리전이 다릅니다. VPC Peering은 같은 리전에서만 가능합니다.
+SELECT ?focus ?r1 ?r2 WHERE {
+  ?focus a ncp:VpcPeering ; ncp:requesterVpc ?a ; ncp:accepterVpc ?b . ?a ncp:region ?r1 . ?b ncp:region ?r2 . FILTER (?r1 != ?r2)
+}
+
+#@rule R37 violation
+#@msg 대상 VPC Peering {d}가 구성안에 없습니다.
+SELECT ?focus ?d WHERE { ?focus a ncp:Route ; ncp:targetType ncp:VPCPEERING ; ncp:dangling ?d . }
+
+#@rule R37 violation
+#@msg 이 Route Table의 VPC는 Peering {pname}의 요청 VPC가 아닙니다. VPCPEERING 경로는 요청 VPC의 Route Table에 둡니다.
+SELECT ?focus ?pname WHERE {
+  ?rt ncp:hasRoute ?focus ; ncp:inVpc ?v . ?focus ncp:targetType ncp:VPCPEERING ; ncp:target ?p .
+  ?p a ncp:VpcPeering ; ncp:requesterVpc ?rv ; rdfs:label ?pname . FILTER (?v != ?rv)
+}
+
+#@rule R37 violation
+#@msg 목적지 {dest}가 수락 VPC {an}({ac}) 범위 밖입니다.
+SELECT ?focus ?dest ?an ?ac WHERE {
+  ?focus a ncp:Route ; ncp:targetType ncp:VPCPEERING ; ncp:target ?p ; ncp:destination ?dest ; ncp:netStart ?s ; ncp:netEnd ?e .
+  ?p ncp:accepterVpc ?av . ?av rdfs:label ?an ; ncp:cidr ?ac ; ncp:netStart ?vs ; ncp:netEnd ?ve .
+  FILTER (?s < ?vs || ?e > ?ve)
+}
+
+#@rule R37 violation
+#@msg 대상 자원 {tname}은(는) VPC Peering이 아닙니다.
+SELECT ?focus ?tname WHERE { ?focus a ncp:Route ; ncp:targetType ncp:VPCPEERING ; ncp:target ?t . ?t rdfs:label ?tname . FILTER NOT EXISTS { ?t a ncp:VpcPeering } }
+
+#@rule R37 pass
+#@msg {rn} → {an} (같은 리전, 단방향)
+SELECT ?focus ?rn ?an WHERE { ?focus a ncp:VpcPeering ; ncp:requesterVpc ?r ; ncp:accepterVpc ?a . ?r rdfs:label ?rn . ?a rdfs:label ?an . }
+
+#@rule R37 pass
+#@msg {dest} → VPC Peering {pname}
+SELECT ?focus ?dest ?pname WHERE { ?focus a ncp:Route ; ncp:destination ?dest ; ncp:target ?p . ?p rdfs:label ?pname . }

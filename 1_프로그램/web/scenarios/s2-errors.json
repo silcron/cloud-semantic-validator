@@ -1,0 +1,35 @@
+{
+  "meta": { "name": "오류 구성: 자주 하는 실수 모음", "region": "KR",
+            "description": "Subnet 대역 중복·VPC 범위 이탈, 일반 Subnet에 만든 NAT Gateway, 유형이 맞지 않는 Route Table, Private Subnet 서버의 공인 IP, 예약 IP 사용, Outbound 규칙 없는 ACG 등 설계 실수를 일부러 넣은 예시." },
+  "vpcs": [ { "id": "vpc-a", "name": "shop-vpc", "cidr": "10.0.0.0/16" } ],
+  "subnets": [
+    { "id": "sn-pub", "name": "web-public", "vpc": "vpc-a", "cidr": "10.0.1.0/24", "zone": "KR-1", "type": "PUBLIC", "usage": "GEN" },
+    { "id": "sn-app", "name": "app-private", "vpc": "vpc-a", "cidr": "10.0.1.128/25", "zone": "KR-1", "type": "PRIVATE", "usage": "GEN" },
+    { "id": "sn-db", "name": "db-private", "vpc": "vpc-a", "cidr": "10.1.0.0/24", "zone": "KR-1", "type": "PRIVATE", "usage": "GEN" },
+    { "id": "sn-nat", "name": "nat-subnet", "vpc": "vpc-a", "cidr": "10.0.100.0/24", "zone": "KR-1", "type": "PUBLIC", "usage": "GEN" }
+  ],
+  "natGateways": [ { "id": "nat-1", "name": "shop-natgw", "subnet": "sn-nat", "type": "PRIVATE" } ],
+  "routeTables": [
+    { "id": "rt-app", "name": "app-rt", "vpc": "vpc-a", "supportType": "PUBLIC", "subnets": ["sn-app"],
+      "routes": [ { "destination": "0.0.0.0/0", "targetType": "NATGW", "target": "nat-1" } ] }
+  ],
+  "acgs": [
+    { "id": "acg-app", "name": "app-acg", "vpc": "vpc-a",
+      "inbound": [ { "protocol": "TCP", "source": "10.0.0.0/16", "ports": "8080" } ], "outbound": [] }
+  ],
+  "servers": [
+    { "id": "web-01", "name": "web-01", "subnet": "sn-pub", "privateIp": "10.0.1.3", "requiresInternet": true, "role": "웹 서버" },
+    { "id": "app-01", "name": "app-01", "subnet": "sn-app", "privateIp": "10.0.1.130", "requiresInternet": true, "acgs": ["acg-app"], "role": "API 서버" },
+    { "id": "db-01", "name": "db-01", "subnet": "sn-db", "privateIp": "10.1.0.10", "requiresInternet": false, "role": "DB 서버(설치형)" }
+  ],
+  "publicIps": [
+    { "id": "pip-app", "name": "pip-app", "address": "", "assignedTo": "app-01" },
+    { "id": "pip-nat", "name": "pip-nat", "address": "", "assignedTo": "nat-1" },
+    { "id": "pip-spare", "name": "pip-spare", "address": "", "assignedTo": "" }
+  ],
+  "loadBalancers": [
+    { "id": "lb-1", "name": "shop-lb", "kind": "APPLICATION", "network": "PUBLIC", "subnet": "sn-pub", "listenerPort": 80, "targetPort": 8080, "targets": ["app-01"] }
+  ],
+  "cloudDbs": [], "vpcPeerings": [], "networkAcls": [],
+  "flows": [ { "id": "f-direct", "name": "인터넷 → app-01 직접 접속", "from": "internet", "to": "app-01", "protocol": "TCP", "port": 8080 } ]
+}

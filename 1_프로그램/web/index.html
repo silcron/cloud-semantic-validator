@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Semantic Validator</title>
+<meta name="claude:search" content="네이버클라우드(NCP) VPC 네트워크 구성안을 OWL 온톨로지, SHACL, SPARQL 규칙으로 검증하는 웹 도구. 구성안을 편집하면 규칙 37개로 정상·규칙 위반·정보 부족·해당 없음을 판정하고 구성도에 표시한다. LLM 질의응답, 통신 경로 진단, 장애 보고서 초안 기능이 있다. 클라우드 구성 검토 도구, 네트워크 설계 린터.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#e9edf1);--mut:light-dark(#5b6672,#9aa6b2);--line:light-dark(#dfe4e9,#2a323b);--panel:light-dark(#f5f7f9,#161c22);--slab:#ffd84a;--acc:light-dark(#0b5d63,#5cc5cc);--ok:light-dark(#0b7a75,#4fc7bf);--bad:light-dark(#c0392b,#ff7a6b);--warn:light-dark(#a15c00,#f0b45a);--na:light-dark(#7b8590,#7f8b97);--pub:light-dark(#e8f4f5,#12282b);--priv:light-dark(#f3f1fa,#1d1a2b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0}
+a{color:var(--acc)}button,input,select,textarea{font:inherit;color:inherit}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+.muted{color:var(--mut)}.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer;font-weight:600}.btn:hover{border-color:var(--ink)}.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}.btn.sm{min-height:36px;padding:6px 10px;font-size:14px}.btn.ghost{border-color:transparent}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.s-VIOLATION{--sc:var(--bad)}.s-INSUFFICIENT{--sc:var(--warn)}.s-PASS{--sc:var(--ok)}.s-NOT_APPLICABLE,.s-NONE{--sc:var(--na)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:5}
+.top .wrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
+.brand{display:flex;flex-direction:column;margin-right:auto}.brand b{font-size:20px;font-weight:800;letter-spacing:-.01em}.brand span{font-size:13px;color:var(--mut)}
+.top select{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;max-width:320px}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-top:1px solid var(--line)}
+.tabs a{flex:none;padding:12px 14px;text-decoration:none;color:var(--mut);font-weight:600;border-bottom:3px solid transparent;font-size:15px}
+.tabs a[aria-current=page]{color:var(--ink);border-bottom-color:var(--ink)}
+@media(max-width:900px){.top{position:static}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><b>Cloud Semantic Validator</b><span>NCP VPC 구성 검증 · OWL 온톨로지 + SHACL + SPARQL + LLM</span></div>
+    <label class="muted" for="scenario" style="font-size:13px">구성안</label>
+    <select id="scenario" aria-label="예시 구성안 선택"></select>
+    <button class="btn sm" id="btn-load">불러오기</button>
+    <button class="btn sm" id="btn-save">JSON 저장</button>
+    <button class="btn sm pri" id="btn-report">검토 결과서</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+  <nav class="wrap tabs" aria-label="화면">
+    <a href="#review">구성 검토</a><a href="#edit">구성 편집</a><a href="#ask">AI 질의응답</a><a href="#diagnose">통신 진단·장애 보고서</a><a href="#ontology">온톨로지·SPARQL</a><a href="#tests">시나리오 테스트</a><a href="#guide">안내</a>
+  </nav>
+</header>
+
+<style>
+main{padding:24px 0 64px}.view{display:none}.view.on{display:block}
+.headline{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,2fr);gap:24px;align-items:end;margin-bottom:20px}
+.headline h1{font-size:clamp(28px,4vw,44px);font-weight:800;letter-spacing:-.02em}
+.headline p{margin:.5em 0 0;color:var(--mut);max-width:62ch}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);cursor:pointer;text-align:left}
+.kpi b{display:block;font-size:34px;font-weight:800;line-height:1}.kpi span{font-size:13px;color:var(--mut)}
+.kpi.key{background:var(--slab);border-color:var(--slab);color:#101418}.kpi.key span{color:#3d3a2a}
+.kpi .bar{height:4px;border-radius:2px;background:var(--sc);margin-top:10px}
+.stats{font-size:13px;color:var(--mut);margin:8px 0 0}
+@media(max-width:900px){.headline{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<main class="wrap">
+
+<!-- =============================== 구성 검토 -->
+<style>
+.review-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px}
+@media(max-width:1100px){.review-grid{grid-template-columns:1fr}}
+.topo-box{border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:auto;max-height:640px;position:relative}
+.topo-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;color:var(--mut);font-size:13px}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--sc);margin-right:5px;vertical-align:-1px}
+.topo{display:block;margin:0 auto}
+.topo text{font-family:Manrope,"Noto Sans KR",sans-serif;fill:var(--ink)}.topo .t1{font-size:14px;font-weight:700}.topo .t1.lg{font-size:17px}.topo .t2{font-size:12px;fill:var(--mut)}.topo .sm{font-size:12px}.topo .zt{font-size:12px;fill:var(--mut);font-weight:700}
+.topo .vpc>rect{fill:var(--bg);stroke:var(--line);stroke-width:1.5}.topo .vpc>rect.igw{fill:var(--ink);stroke:none}
+.topo .sub>rect{stroke-width:1.5;stroke:var(--line)}.topo .sub.pub>rect{fill:var(--pub)}.topo .sub.priv>rect{fill:var(--priv)}.topo .sub.unk>rect{fill:var(--bg);stroke-dasharray:5 4}
+.topo .chip>rect{fill:var(--bg);stroke:var(--sc,var(--line));stroke-width:2}.topo .chip .ic{font-size:11px;font-weight:800;fill:var(--acc)}
+.topo .s-VIOLATION>rect{stroke:var(--bad);stroke-width:3}.topo .s-INSUFFICIENT>rect{stroke:var(--warn);stroke-width:2.5;stroke-dasharray:6 3}
+.topo .node{cursor:pointer}.topo .node.sel>rect{stroke:var(--acc);stroke-width:4}
+.topo .inet>rect{fill:var(--ink)}.topo .inet text{fill:var(--bg)}.topo .igw{fill:var(--ink)}.topo .igwt{fill:var(--bg)!important;font-weight:700}
+.topo .link{stroke:var(--line);stroke-width:2}.topo .peerl{stroke:var(--acc);stroke-width:3;fill:none}
+.topo .flow{fill:none;stroke-width:2.2;opacity:.85;pointer-events:none}.topo .link,.topo .peerl{pointer-events:none}.topo .flow.auto{stroke-dasharray:4 4}
+.topo .f-PASS{stroke:var(--ok)}.topo .f-VIOLATION{stroke:var(--bad);stroke-width:3}.topo .f-INSUFFICIENT{stroke:var(--warn)}.topo .f-NONE,.topo .f-NOT_APPLICABLE{stroke:var(--na)}
+.topo .mk-PASS{fill:var(--ok)}.topo .mk-VIOLATION{fill:var(--bad)}.topo .mk-INSUFFICIENT{fill:var(--warn)}.topo .mk-NONE,.topo .mk-NOT_APPLICABLE{fill:var(--na)}
+.side{border:1px solid var(--line);border-radius:14px;padding:16px;align-self:start;position:sticky;top:120px;max-height:calc(100vh - 140px);overflow:auto}
+@media(max-width:1100px){.side{position:static;max-height:none}}
+.side h3{font-size:18px}.side .k{font-size:13px;color:var(--mut)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:22px 0 12px}
+.chip-f{border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--bg);cursor:pointer;font-size:14px;min-height:36px}.chip-f[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.filters input{min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--bg);font-size:16px;flex:1 1 200px}
+.res{display:grid;gap:10px}
+.rc{border:1px solid var(--line);border-left:5px solid var(--sc);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.rc header{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.rc header b{font-size:15px}
+.badge{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700;background:var(--sc);color:var(--bg)}
+.rc ul{margin:6px 0 0;padding-left:18px}.rc .fix{margin:6px 0 0;font-size:14px}.rc .meta{font-size:12px;color:var(--mut);margin-top:6px}
+.rc .adv{margin:6px 0 0;font-size:14px;color:var(--warn)}
+details.grp>summary{cursor:pointer;font-weight:700;padding:10px 0}
+</style>
+<section class="view" id="v-review" aria-label="구성 검토">
+  <div class="headline">
+    <div><h1 id="hl-title">구성안을 검증하는 중…</h1><p id="hl-desc"></p></div>
+    <div><div class="kpis" id="kpis"></div><p class="stats" id="stats"></p></div>
+  </div>
+  <div class="review-grid">
+    <div>
+      <div class="topo-box">
+        <div class="topo-bar"><b>구성도</b><span class="legend"><span class="s-PASS"><i></i>정상</span><span class="s-VIOLATION"><i></i>규칙 위반</span><span class="s-INSUFFICIENT"><i></i>정보 부족</span><span class="s-NONE"><i></i>검증 대상 아님</span></span>
+          <label style="margin-left:auto"><input type="checkbox" id="show-flows" checked> 통신 요구사항 화살표</label></div>
+        <div id="topo"></div>
+      </div>
+      <div class="filters" id="filters"></div>
+      <div class="res" id="results"></div>
+    </div>
+    <aside class="side" id="side"><h3>자원을 선택하세요</h3><p class="muted">구성도에서 자원을 누르면 그 자원의 판정, 근거 문서, 추론된 사실(트리플)이 여기에 나옵니다.</p></aside>
+  </div>
+</section>
+
+<!-- =============================== 구성 편집 -->
+<style>
+.ed-top{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:16px}
+.ed-top input{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--bg);font-size:16px}
+.ed-nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}.ed-nav a{font-size:14px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;text-decoration:none;color:var(--ink)}
+.ed-sec{border-top:1px solid var(--line);padding:18px 0}
+.ed-sec header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.ed-sec h3{font-size:20px}.ed-sec header p{margin:0;color:var(--mut);font-size:14px;flex:1 1 300px}
+.cnt{font-size:13px;color:var(--mut);font-weight:600}
+.ed-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:12px;margin-top:12px}
+.ed-card{border:1px solid var(--line);border-left:5px solid var(--sc);border-radius:10px;padding:12px;background:var(--panel)}
+.ed-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)}.fld.wide{grid-column:1/-1}
+.fld input:not([type=checkbox]),.fld select,.fld textarea{min-height:40px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;background:var(--bg);color:var(--ink);font-size:16px}
+.fld textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px}
+.fld input[type=checkbox]{width:22px;height:22px;margin-top:6px}
+.ed-foot{display:flex;align-items:center;gap:8px;margin-top:8px}.ed-foot .btn{margin-left:auto}
+.st-dot{width:10px;height:10px;border-radius:50%;background:var(--sc)}
+.json-ed{width:100%;min-height:320px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--panel)}
+.empty{color:var(--mut);margin:0}
+</style>
+<section class="view" id="v-edit" aria-label="구성 편집">
+  <div class="headline"><div><h1>구성안 편집</h1><p>값을 바꾸면 바로 다시 검증합니다. 비워 둔 값은 "정보 부족"으로 판정하며, 없는 값을 틀린 값으로 보지 않습니다.</p></div></div>
+  <div class="ed-top">
+    <label class="fld" for="meta-name" style="flex:1 1 280px"><span>구성안 이름</span><input id="meta-name"></label>
+    <label class="fld" for="meta-region"><span>리전</span><input id="meta-region" placeholder="KR"></label>
+    <label class="fld" for="meta-desc" style="flex:2 1 360px"><span>설명 / 고객 요구사항 메모</span><input id="meta-desc"></label>
+  </div>
+  <div class="ed-nav" id="ed-nav"></div>
+  <div id="editor"></div>
+  <details class="grp" style="margin-top:20px"><summary>JSON으로 직접 편집</summary>
+    <textarea class="json-ed" id="json-ed" spellcheck="false"></textarea>
+    <p><button class="btn" id="json-apply">JSON 적용</button> <span id="json-msg" class="muted"></span></p>
+  </details>
+</section>
+
+<!-- =============================== AI 질의응답 -->
+<style>
+.ask-box{display:flex;gap:10px;flex-wrap:wrap}.ask-box input{flex:1 1 420px;min-height:52px;border:2px solid var(--ink);border-radius:10px;padding:0 14px;font-size:17px;background:var(--bg)}
+.ask-opts{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0;font-size:14px;align-items:center}
+.ex-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 20px}.ex-row button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px;text-align:left}
+.pipe{display:grid;gap:12px}
+.step{border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.step h4{margin:0 0 8px;font-size:15px;display:flex;gap:8px;align-items:center}.step h4 .n{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px}
+.verdict{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.verdict .big{font-size:26px;font-weight:800;padding:6px 14px;border-radius:10px;background:var(--sc);color:var(--bg)}
+.verdict.s-NONE .big{background:var(--ink)}
+.facts{margin:10px 0 0;padding-left:18px}.facts li{margin:4px 0}
+.ans{white-space:pre-wrap;background:var(--panel);border-radius:10px;padding:12px;margin:8px 0 0}
+pre.json{background:var(--panel);border-radius:10px;padding:10px;font-size:13px;margin:6px 0 0;max-height:260px}
+.okv{color:var(--ok);font-weight:700}.badv{color:var(--bad);font-weight:700}
+.hops{display:flex;gap:0;flex-wrap:wrap;margin:10px 0;align-items:stretch}
+.hop{flex:1 1 140px;border:2px solid var(--sc);border-radius:10px;padding:8px 10px;margin:4px;background:var(--bg);position:relative}
+.hop b{display:block;font-size:13px}.hop span{font-size:13px;color:var(--mut)}.hop em{display:block;font-style:normal;font-size:13px;color:var(--bad);margin-top:4px}
+.hop .tag{position:absolute;top:-10px;right:8px;font-size:11px;font-weight:800;background:var(--sc);color:var(--bg);border-radius:5px;padding:1px 6px}
+</style>
+<section class="view" id="v-ask" aria-label="AI 질의응답">
+  <div class="headline"><div><h1>AI 질의응답</h1><p>LLM은 질문을 해석하고 결과를 문장으로 설명만 합니다. 판정은 온톨로지·SPARQL·규칙이 하고, LLM 설명이 판정과 다르면 거부합니다.</p></div></div>
+  <form class="ask-box" id="ask-form"><input id="ask-q" placeholder="예: web-01에서 mysql-01로 3306 접속이 안 돼요" autocomplete="off" aria-label="질문"><button class="btn pri" type="submit">질문하기</button></form>
+  <div class="ask-opts"><label><input type="checkbox" id="use-llm"> LLM 사용 <span id="llm-state" class="muted">(확인 중…)</span></label><label><input type="checkbox" id="cmp-llm"> 일반 LLM 답과 비교</label></div>
+  <div class="ex-row" id="examples"></div>
+  <div class="pipe" id="ask-out"></div>
+</section>
+
+<!-- =============================== 통신 진단 -->
+<style>
+.diag-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;align-items:end;margin-bottom:16px}
+.diag-form select,.diag-form input{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);font-size:16px}
+.flows-table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}.flows-table th,.flows-table td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+.ir-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:10px 0}
+.ir-form input,.ir-form textarea{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);font-size:16px}
+.md{white-space:pre-wrap;background:var(--panel);border-radius:10px;padding:14px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;max-height:520px;overflow:auto}
+</style>
+<section class="view" id="v-diagnose" aria-label="통신 진단과 장애 보고서">
+  <div class="headline"><div><h1>통신 경로 진단 · 장애 보고서</h1><p>"서버 접속이 안 돼요" 같은 문의를 출발지·목적지·포트로 바꿔 구간별로 어디서 막히는지 찾습니다. 결과로 장애 보고서 초안을 만듭니다.</p></div></div>
+  <form class="diag-form" id="diag-form">
+    <label class="fld" for="dg-from"><span>출발지</span><select id="dg-from"></select></label>
+    <label class="fld" for="dg-to"><span>목적지</span><select id="dg-to"></select></label>
+    <label class="fld" for="dg-proto"><span>프로토콜</span><select id="dg-proto"><option>TCP</option><option>UDP</option><option>ICMP</option></select></label>
+    <label class="fld" for="dg-port"><span>포트</span><input id="dg-port" inputmode="numeric" placeholder="3306"></label>
+    <label class="fld" for="dg-cidr"><span>외부 CIDR (출발지/목적지가 '외부 CIDR'일 때)</span><input id="dg-cidr" placeholder="203.0.113.10/32"></label>
+    <button class="btn pri" type="submit">진단</button>
+  </form>
+  <div id="diag-out"></div>
+  <h2 style="font-size:22px;margin-top:28px">등록된 통신 요구사항</h2>
+  <div class="scroll"><table class="flows-table" id="flows-table"></table></div>
+  <h2 style="font-size:22px;margin-top:28px">장애 보고서 초안</h2>
+  <div class="ir-form">
+    <label class="fld" for="ir-customer"><span>고객사</span><input id="ir-customer"></label>
+    <label class="fld" for="ir-at"><span>장애 접수 일시</span><input id="ir-at" placeholder="2027-01-20 14:30"></label>
+    <label class="fld" for="ir-symptom"><span>증상 (고객 문의)</span><input id="ir-symptom" placeholder="web-01에서 DB 접속 불가"></label>
+    <label class="fld" for="ir-sender"><span>작성자</span><input id="ir-sender"></label>
+    <label class="fld wide" for="ir-timeline" style="grid-column:1/-1"><span>발생 경위 (시각별)</span><textarea id="ir-timeline" rows="3"></textarea></label>
+  </div>
+  <p><button class="btn" id="ir-make">진단 결과로 보고서 만들기</button> <button class="btn" id="ir-copy">복사</button> <button class="btn" id="ir-dl">Markdown 저장</button></p>
+  <div class="md" id="ir-out">통신을 진단한 뒤 "보고서 만들기"를 누르면, 진단한 통신과 구성안의 규칙 위반으로 원인·조치·재발 방지 항목을 채웁니다.</div>
+</section>
+
+<!-- =============================== 온톨로지·SPARQL -->
+<style>
+.onto-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:1000px){.onto-grid{grid-template-columns:1fr}}
+.tree{font-size:14px;line-height:1.7}.tree ul{margin:0;padding-left:18px;border-left:1px dashed var(--line)}.tree .d{color:var(--acc);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+.dl{display:grid;gap:8px}.dl div{border-bottom:1px solid var(--line);padding:6px 0;font-size:14px}.dl code{font-size:13px}
+.sparql textarea{width:100%;min-height:220px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel)}
+.qtable{width:100%;border-collapse:collapse;font-size:13px}.qtable th,.qtable td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top}
+.dls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+</style>
+<section class="view" id="v-ontology" aria-label="온톨로지와 SPARQL">
+  <div class="headline"><div><h1>온톨로지 · 지식 그래프 · SPARQL</h1><p>서비스가 실제로 쓰는 OWL 온톨로지, SHACL 제약, SPARQL 규칙입니다. 파일은 Protégé·RDFLib에서 그대로 열 수 있습니다.</p></div><div class="dls" id="downloads"></div></div>
+  <div class="onto-grid">
+    <div><h2 style="font-size:20px">클래스 계층과 정의 클래스 (DL 표기)</h2><div class="tree" id="tree"></div></div>
+    <div><h2 style="font-size:20px">속성 체인 · 역속성 (추론 규칙의 근거)</h2><div class="dl" id="props"></div>
+      <h2 style="font-size:20px;margin-top:20px">추론 통계</h2><div class="dl" id="infer-stats"></div></div>
+  </div>
+  <div class="sparql" style="margin-top:24px">
+    <h2 style="font-size:20px">SPARQL 콘솔</h2>
+    <p class="muted">추론 후 그래프(입력 + OWL 2 RL 추론 + 검증 결과)에 질의합니다. "추론 전"을 고르면 추론 없이 입력 트리플만 씁니다. 차이를 비교해 보세요.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px"><select id="q-sample" style="min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg);flex:1 1 320px"></select>
+      <select id="q-graph" style="min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg)"><option value="inferred">추론 후 그래프</option><option value="asserted">추론 전 그래프</option></select>
+      <button class="btn pri" id="q-run">실행</button></div>
+    <textarea id="q-text" spellcheck="false"></textarea>
+    <p id="q-msg" class="muted"></p><div class="scroll" id="q-out"></div>
+  </div>
+</section>
+
+<!-- =============================== 시나리오 테스트 -->
+<style>
+.ttable{width:100%;border-collapse:collapse;font-size:14px}.ttable th,.ttable td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}
+.ttable td.c{text-align:center}.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:10px 0}.prog i{display:block;height:100%;background:var(--ink);width:0}
+.sum-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin:12px 0}
+.sum-grid div{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.sum-grid b{display:block;font-size:26px;font-weight:800}
+</style>
+<section class="view" id="v-tests" aria-label="시나리오 테스트">
+  <div class="headline"><div><h1>시나리오 테스트</h1><p>6개 유형 질문 20개로 답변이 온톨로지 판정과 맞는지 검증합니다. 숫자는 이 화면에서 실제로 실행한 결과만 보여 줍니다.</p></div></div>
+  <h2 style="font-size:20px">구성 시나리오 5종</h2>
+  <div class="scroll"><table class="ttable" id="scen-table"></table></div>
+  <h2 style="font-size:20px;margin-top:24px">질문 20문항</h2>
+  <p><button class="btn pri" id="t-rule">규칙 기반으로 실행 (즉시)</button> <button class="btn" id="t-llm">LLM으로 실행 + 일반 LLM 비교</button> <button class="btn" id="t-export">결과 Markdown 저장</button> <span id="t-msg" class="muted"></span></p>
+  <div class="prog"><i id="t-prog"></i></div>
+  <div class="sum-grid" id="t-sum"></div>
+  <div class="scroll"><table class="ttable" id="t-table"></table></div>
+</section>
+
+<!-- =============================== 안내 -->
+<style>
+.guide h2{font-size:22px;margin:26px 0 10px}.guide p,.guide li{max-width:78ch}
+.arch{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--panel);overflow:auto}
+.arch svg text{font-family:Manrope,"Noto Sans KR",sans-serif;fill:var(--ink)}
+.rules-table{width:100%;border-collapse:collapse;font-size:14px}.rules-table th,.rules-table td{border-bottom:1px solid var(--line);padding:7px;text-align:left;vertical-align:top}
+</style>
+<section class="view guide" id="v-guide" aria-label="안내">
+  <div class="headline"><div><h1>어떻게 판정하나</h1><p>구성안(JSON)을 RDF로 바꾸고, OWL 2 RL 추론과 SHACL·SPARQL 규칙으로 판정합니다. LLM은 질문 해석과 설명만 맡습니다.</p></div></div>
+  <div class="arch" id="arch"></div>
+  <h2>판정 4가지</h2>
+  <ul>
+    <li><b>정상</b>: 규칙의 대상이고, 필요한 값이 모두 있고, 위반 결과가 없음</li>
+    <li><b>규칙 위반</b>: 값이 있는데 NCP 규칙을 어김 (예: Subnet CIDR 중복)</li>
+    <li><b>정보 부족</b>: 판단에 필요한 값이 없음. 개방 세계 가정(OWA)에 따라 "값이 없음"을 "아니오"로 보지 않음 (예: 인터넷 필요 여부 미정)</li>
+    <li><b>해당 없음</b>: 구성안에 규칙을 적용할 대상이 없음 (예: NAT Gateway가 필요한 서버가 없으면 NAT Gateway가 없어도 오류 아님)</li>
+  </ul>
+  <h2>검증하지 않는 것</h2>
+  <ul><li>실제 클라우드 자원의 가동 상태, 통신 성공 여부, 성능, 보안 전체</li><li>서버 OS 방화벽, 애플리케이션 설정, DB 계정 권한</li><li>AWS·NHN Cloud 등 다른 클라우드 규칙 (섞지 않음)</li></ul>
+  <h2>규칙 목록과 근거 문서</h2>
+  <div class="scroll"><table class="rules-table" id="rules-table"></table></div>
+  <h2>로컬 실행</h2>
+  <pre class="json">python server.py          # http://127.0.0.1:8000  (Flask, LLM 프록시 포함)
+python -m http.server 8000 --directory web   # LLM 없이 실행
+node tests/run_tests.mjs  # 자동 테스트 (Node 18+)</pre>
+</section>
+</main>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

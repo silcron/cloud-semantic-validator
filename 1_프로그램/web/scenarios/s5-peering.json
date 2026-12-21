@@ -1,0 +1,162 @@
+{
+  "meta": {
+    "name": "멀티 VPC: VPC Peering 단방향 함정",
+    "region": "KR",
+    "description": "서비스 VPC와 관리 VPC를 Peering으로 연결한 예시. Peering은 단방향이라 svc → mgmt 한 개만 만들면 TCP 응답이 돌아오지 못하고, mgmt에서 시작하는 접속도 안 된다."
+  },
+  "vpcs": [
+    {
+      "id": "vpc-svc",
+      "name": "svc-vpc",
+      "cidr": "10.0.0.0/16"
+    },
+    {
+      "id": "vpc-mgmt",
+      "name": "mgmt-vpc",
+      "cidr": "10.10.0.0/16"
+    }
+  ],
+  "subnets": [
+    {
+      "id": "sn-svc",
+      "name": "svc-private",
+      "vpc": "vpc-svc",
+      "cidr": "10.0.1.0/24",
+      "zone": "KR-1",
+      "type": "PRIVATE",
+      "usage": "GEN"
+    },
+    {
+      "id": "sn-mgmt",
+      "name": "mgmt-private",
+      "vpc": "vpc-mgmt",
+      "cidr": "10.10.1.0/24",
+      "zone": "KR-1",
+      "type": "PRIVATE",
+      "usage": "GEN"
+    }
+  ],
+  "natGateways": [],
+  "vpcPeerings": [
+    {
+      "id": "peer-svc-mgmt",
+      "name": "svc-to-mgmt",
+      "requesterVpc": "vpc-svc",
+      "accepterVpc": "vpc-mgmt"
+    }
+  ],
+  "routeTables": [
+    {
+      "id": "rt-svc",
+      "name": "svc-private-rt",
+      "vpc": "vpc-svc",
+      "supportType": "PRIVATE",
+      "subnets": [
+        "sn-svc"
+      ],
+      "routes": [
+        {
+          "destination": "10.10.0.0/16",
+          "targetType": "VPCPEERING",
+          "target": "peer-svc-mgmt"
+        }
+      ]
+    },
+    {
+      "id": "rt-mgmt",
+      "name": "mgmt-private-rt",
+      "vpc": "vpc-mgmt",
+      "supportType": "PRIVATE",
+      "subnets": [
+        "sn-mgmt"
+      ],
+      "routes": []
+    }
+  ],
+  "acgs": [
+    {
+      "id": "acg-svc",
+      "name": "svc-acg",
+      "vpc": "vpc-svc",
+      "inbound": [
+        {
+          "protocol": "TCP",
+          "source": "10.10.0.0/16",
+          "ports": "22"
+        }
+      ],
+      "outbound": [
+        {
+          "protocol": "TCP",
+          "destination": "10.10.0.0/16",
+          "ports": "1-65535"
+        }
+      ]
+    },
+    {
+      "id": "acg-mgmt",
+      "name": "mgmt-acg",
+      "vpc": "vpc-mgmt",
+      "inbound": [
+        {
+          "protocol": "TCP",
+          "source": "10.0.0.0/16",
+          "ports": "9100"
+        }
+      ],
+      "outbound": [
+        {
+          "protocol": "TCP",
+          "destination": "10.0.0.0/16",
+          "ports": "1-65535"
+        }
+      ]
+    }
+  ],
+  "servers": [
+    {
+      "id": "svc-01",
+      "name": "svc-01",
+      "subnet": "sn-svc",
+      "privateIp": "10.0.1.10",
+      "requiresInternet": false,
+      "acgs": [
+        "acg-svc"
+      ],
+      "role": "서비스 서버"
+    },
+    {
+      "id": "mgmt-01",
+      "name": "mgmt-01",
+      "subnet": "sn-mgmt",
+      "privateIp": "10.10.1.10",
+      "requiresInternet": false,
+      "acgs": [
+        "acg-mgmt"
+      ],
+      "role": "모니터링 서버"
+    }
+  ],
+  "publicIps": [],
+  "loadBalancers": [],
+  "cloudDbs": [],
+  "networkAcls": [],
+  "flows": [
+    {
+      "id": "f-metrics",
+      "name": "svc-01 → mgmt-01 지표 전송",
+      "from": "svc-01",
+      "to": "mgmt-01",
+      "protocol": "TCP",
+      "port": 9100
+    },
+    {
+      "id": "f-admin",
+      "name": "mgmt-01 → svc-01 SSH",
+      "from": "mgmt-01",
+      "to": "svc-01",
+      "protocol": "TCP",
+      "port": 22
+    }
+  ]
+}

@@ -1,0 +1,951 @@
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ncp:     <http://csv.example.org/ncp#> .
+
+# =====================================================================
+#  Cloud Semantic Validator - NCP VPC 네트워크 구성 온톨로지 (TBox)
+#  대상: NAVER Cloud Platform VPC 환경 (AWS / NHN Cloud 규칙은 포함하지 않음)
+#  구성: 1) 메타데이터  2) 열거형 개체  3) 클래스 계층  4) 정의 클래스(OWL DL)
+#        5) 객체/데이터 속성  6) 검증 결과 어휘  7) 검증 규칙 개체(근거 문서 포함)
+# =====================================================================
+
+<http://csv.example.org/ncp> a owl:Ontology ;
+    rdfs:label "Cloud Semantic Validator - NCP VPC Network Ontology"@en ,
+               "Cloud Semantic Validator - NCP VPC 네트워크 구성 온톨로지"@ko ;
+    rdfs:comment "NCP VPC 구성안(VPC, Subnet, NAT Gateway, Route Table, Server, Public IP)의 개념과 관계, 설계 규칙을 표현한다. 실제 클라우드 자원의 가동 상태가 아니라 입력된 구성안의 설계 규칙을 검토하기 위한 온톨로지이다."@ko ;
+    owl:versionInfo "1.0.0" ;
+    dcterms:created "2026-12-21"^^xsd:date .
+
+dcterms:created a owl:AnnotationProperty .
+ncp:docUrl a owl:AnnotationProperty ;
+    rdfs:label "근거 문서 URL"@ko .
+ncp:docNote a owl:AnnotationProperty ;
+    rdfs:label "근거 문서 요약"@ko .
+ncp:basis a owl:AnnotationProperty ;
+    rdfs:label "근거 수준"@ko ;
+    rdfs:comment "공식 문서 / 공식 문서 해석 / 네트워크 기본 원칙 중 하나"@ko .
+ncp:ruleText a owl:AnnotationProperty ;
+    rdfs:label "규칙 설명"@ko .
+ncp:fixHint a owl:AnnotationProperty ;
+    rdfs:label "개선 방법"@ko .
+ncp:ruleCategory a owl:AnnotationProperty ;
+    rdfs:label "규칙 분류"@ko .
+ncp:checkedBy a owl:AnnotationProperty ;
+    rdfs:label "검증 방식"@ko .
+
+# ---------------------------------------------------------------------
+# 2) 열거형 개체 (Enumerations)
+# ---------------------------------------------------------------------
+ncp:Exposure a owl:Class ;
+    rdfs:label "Exposure (공인/사설 유형)"@ko ;
+    rdfs:comment "Subnet 유형, Route Table 지원 유형, NAT Gateway 유형에 공통으로 쓰는 공인(PUBLIC)/사설(PRIVATE) 구분"@ko ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( ncp:PUBLIC ncp:PRIVATE ) ] .
+ncp:PUBLIC a owl:NamedIndividual , ncp:Exposure ;
+    rdfs:label "PUBLIC (공인)"@ko .
+ncp:PRIVATE a owl:NamedIndividual , ncp:Exposure ;
+    rdfs:label "PRIVATE (사설)"@ko .
+
+ncp:SubnetUsage a owl:Class ;
+    rdfs:label "Subnet Usage (Subnet 용도)"@ko .
+ncp:Usage_GEN a owl:NamedIndividual , ncp:SubnetUsage ;
+    rdfs:label "일반 (General)"@ko .
+ncp:Usage_NATGW a owl:NamedIndividual , ncp:SubnetUsage ;
+    rdfs:label "NAT Gateway 전용"@ko .
+ncp:Usage_LB a owl:NamedIndividual , ncp:SubnetUsage ;
+    rdfs:label "Load Balancer 전용"@ko .
+ncp:Usage_BM a owl:NamedIndividual , ncp:SubnetUsage ;
+    rdfs:label "Bare Metal 전용"@ko .
+
+ncp:TargetType a owl:Class ;
+    rdfs:label "Route Target Type (경로 대상 유형)"@ko .
+ncp:LOCAL a owl:NamedIndividual , ncp:TargetType ;
+    rdfs:label "LOCAL (VPC 내부)"@ko .
+ncp:IGW a owl:NamedIndividual , ncp:TargetType ;
+    rdfs:label "IGW (Internet Gateway)"@ko .
+ncp:NATGW a owl:NamedIndividual , ncp:TargetType ;
+    rdfs:label "NATGW (NAT Gateway)"@ko .
+ncp:VGW a owl:NamedIndividual , ncp:TargetType ;
+    rdfs:label "VGW (Virtual Private Gateway)"@ko .
+ncp:VPCPEERING a owl:NamedIndividual , ncp:TargetType ;
+    rdfs:label "VPCPEERING (VPC Peering)"@ko .
+
+ncp:Zone a owl:Class ;
+    rdfs:label "Zone (가용 존)"@ko .
+ncp:KR-1 a owl:NamedIndividual , ncp:Zone ;
+    rdfs:label "KR-1"@ko .
+ncp:KR-2 a owl:NamedIndividual , ncp:Zone ;
+    rdfs:label "KR-2"@ko .
+
+[] a owl:AllDifferent ;
+   owl:distinctMembers ( ncp:PUBLIC ncp:PRIVATE ) .
+[] a owl:AllDifferent ;
+   owl:distinctMembers ( ncp:Usage_GEN ncp:Usage_NATGW ncp:Usage_LB ncp:Usage_BM ) .
+
+# ---------------------------------------------------------------------
+# 3) 클래스 계층 (Class hierarchy)
+# ---------------------------------------------------------------------
+ncp:Configuration a owl:Class ;
+    rdfs:label "Configuration (구성안)"@ko ;
+    rdfs:comment "사용자가 입력한 하나의 구성안. 리전(region)과 이름을 가진다. 실제 계정의 자원 목록이 아니다."@ko .
+
+ncp:CloudResource a owl:Class ;
+    rdfs:label "Cloud Resource (클라우드 자원)"@ko .
+ncp:NetworkResource a owl:Class ;
+    rdfs:subClassOf ncp:CloudResource ;
+    rdfs:label "Network Resource (네트워크 자원)"@ko .
+ncp:ComputeResource a owl:Class ;
+    rdfs:subClassOf ncp:CloudResource ;
+    rdfs:label "Compute Resource (컴퓨팅 자원)"@ko .
+
+ncp:VPC a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "VPC (Virtual Private Cloud)"@ko ;
+    rdfs:comment "논리적으로 격리된 사설 네트워크. IP 주소 범위는 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 내 /16~/28"@ko .
+ncp:Subnet a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "Subnet (서브넷)"@ko .
+ncp:RouteTable a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "Route Table (라우트 테이블)"@ko .
+ncp:DefaultRouteTable a owl:Class ;
+    rdfs:subClassOf ncp:RouteTable ;
+    rdfs:label "Default Route Table (기본 라우트 테이블)"@ko ;
+    rdfs:comment "VPC 생성 시 자동 생성되며 삭제할 수 없다. 연관이 해제된 Subnet은 기본 Route Table로 돌아간다."@ko .
+ncp:Route a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "Route (경로 규칙)"@ko .
+ncp:Gateway a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "Gateway (게이트웨이)"@ko .
+ncp:InternetGateway a owl:Class ;
+    rdfs:subClassOf ncp:Gateway ;
+    rdfs:label "Internet Gateway (인터넷 게이트웨이)"@ko .
+ncp:NatGateway a owl:Class ;
+    rdfs:subClassOf ncp:Gateway ;
+    rdfs:label "NAT Gateway (NAT 게이트웨이)"@ko .
+ncp:PublicIP a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "Public IP (공인 IP)"@ko .
+ncp:Server a owl:Class ;
+    rdfs:subClassOf ncp:ComputeResource ;
+    rdfs:label "Server (서버)"@ko .
+
+ncp:LoadBalancer a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "Load Balancer (로드밸런서)"@ko ;
+    rdfs:comment "Application / Network / Network Proxy Load Balancer. 네트워크 유형(Public IP / Private IP)에 맞는 Load Balancer 전용 Subnet에 생성"@ko .
+ncp:CloudDB a owl:Class ;
+    rdfs:subClassOf ncp:ComputeResource ;
+    rdfs:label "Cloud DB for MySQL (DB 서버)"@ko .
+ncp:AccessControlGroup a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "ACG (Access Control Group, 서버 방화벽)"@ko ;
+    rdfs:comment "서버(네트워크 인터페이스) 단위 접근 제어. Stateful. 허용 규칙만 설정하며 규칙에 없으면 차단"@ko .
+ncp:DefaultAcg a owl:Class ;
+    rdfs:subClassOf ncp:AccessControlGroup ;
+    rdfs:label "Default ACG (기본 ACG)"@ko ;
+    rdfs:comment "VPC 생성 시 자동 생성. Inbound는 모두 차단, Outbound는 모두 허용, 같은 Default ACG 서버끼리는 양방향 허용"@ko .
+ncp:NetworkAcl a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "Network ACL (Subnet 방화벽)"@ko ;
+    rdfs:comment "Subnet 단위 접근 제어. Stateless. 허용·차단 규칙을 우선순위(0~199)로 처리하며 기본은 허용"@ko .
+ncp:DefaultNetworkAcl a owl:Class ;
+    rdfs:subClassOf ncp:NetworkAcl ;
+    rdfs:label "Default Network ACL (기본 Network ACL)"@ko .
+ncp:VpcPeering a owl:Class ;
+    rdfs:subClassOf ncp:NetworkResource ;
+    rdfs:label "VPC Peering (VPC 간 연결)"@ko ;
+    rdfs:comment "같은 리전의 VPC 간 단방향 연결. 전이적 연결 불가"@ko .
+
+ncp:SecurityRule a owl:Class ;
+    rdfs:label "Security Rule (ACG/Network ACL 규칙)"@ko .
+ncp:AcgRule a owl:Class ;
+    rdfs:subClassOf ncp:SecurityRule ;
+    rdfs:label "ACG Rule (ACG 규칙)"@ko .
+ncp:NaclRule a owl:Class ;
+    rdfs:subClassOf ncp:SecurityRule ;
+    rdfs:label "Network ACL Rule (Network ACL 규칙)"@ko .
+ncp:AcgRule owl:disjointWith ncp:NaclRule .
+
+ncp:CommunicationRequirement a owl:Class ;
+    rdfs:label "Communication Requirement (통신 요구사항)"@ko ;
+    rdfs:comment "구성안이 만족해야 할 통신(출발지 → 목적지, 프로토콜, 포트). 고객 요구사항이나 장애 문의를 검증 가능한 형태로 적은 것"@ko .
+
+ncp:Direction a owl:Class ;
+    rdfs:label "Direction (규칙 방향)"@ko .
+ncp:INBOUND a owl:NamedIndividual , ncp:Direction ;
+    rdfs:label "Inbound"@ko .
+ncp:OUTBOUND a owl:NamedIndividual , ncp:Direction ;
+    rdfs:label "Outbound"@ko .
+ncp:RuleAction a owl:Class ;
+    rdfs:label "Rule Action (허용/차단)"@ko .
+ncp:ALLOW a owl:NamedIndividual , ncp:RuleAction ;
+    rdfs:label "허용 (Allow)"@ko .
+ncp:DENY a owl:NamedIndividual , ncp:RuleAction ;
+    rdfs:label "차단 (Deny)"@ko .
+[] a owl:AllDifferent ;
+   owl:distinctMembers ( ncp:INBOUND ncp:OUTBOUND ) .
+[] a owl:AllDifferent ;
+   owl:distinctMembers ( ncp:ALLOW ncp:DENY ) .
+
+[] a owl:AllDisjointClasses ;
+   owl:members ( ncp:VPC ncp:Subnet ncp:RouteTable ncp:Route ncp:Gateway ncp:PublicIP ncp:Server
+                 ncp:LoadBalancer ncp:CloudDB ncp:AccessControlGroup ncp:NetworkAcl ncp:VpcPeering ) .
+
+# ---------------------------------------------------------------------
+# 4) 정의 클래스 (Defined classes, OWL 2 / Description Logic)
+#    예: PublicSubnet ≡ Subnet ⊓ ∃subnetType.{PUBLIC}
+# ---------------------------------------------------------------------
+ncp:PublicSubnet a owl:Class ;
+    rdfs:label "Public Subnet (공인 서브넷)"@ko ;
+    rdfs:comment "Internet Gateway 연결(Y) Subnet. 서버가 공인 IP를 받아 인터넷 통신 가능"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Subnet
+                             [ a owl:Restriction ; owl:onProperty ncp:subnetType ; owl:hasValue ncp:PUBLIC ] ) ] .
+ncp:PrivateSubnet a owl:Class ;
+    rdfs:label "Private Subnet (사설 서브넷)"@ko ;
+    rdfs:comment "Internet Gateway 미연결(N) Subnet. 외부 인터넷 아웃바운드는 별도 NAT Gateway 필요"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Subnet
+                             [ a owl:Restriction ; owl:onProperty ncp:subnetType ; owl:hasValue ncp:PRIVATE ] ) ] .
+ncp:PublicSubnet owl:disjointWith ncp:PrivateSubnet .
+
+ncp:GeneralSubnet a owl:Class ;
+    rdfs:label "General Subnet (일반 용도 서브넷)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Subnet
+                             [ a owl:Restriction ; owl:onProperty ncp:usage ; owl:hasValue ncp:Usage_GEN ] ) ] .
+ncp:NatGatewaySubnet a owl:Class ;
+    rdfs:label "NAT Gateway Subnet (NAT Gateway 전용 서브넷)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Subnet
+                             [ a owl:Restriction ; owl:onProperty ncp:usage ; owl:hasValue ncp:Usage_NATGW ] ) ] .
+ncp:LoadBalancerSubnet a owl:Class ;
+    rdfs:label "Load Balancer Subnet (LB 전용 서브넷)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Subnet
+                             [ a owl:Restriction ; owl:onProperty ncp:usage ; owl:hasValue ncp:Usage_LB ] ) ] .
+ncp:BareMetalSubnet a owl:Class ;
+    rdfs:label "Bare Metal Subnet (Bare Metal 전용 서브넷)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Subnet
+                             [ a owl:Restriction ; owl:onProperty ncp:usage ; owl:hasValue ncp:Usage_BM ] ) ] .
+ncp:DedicatedSubnet a owl:Class ;
+    rdfs:label "Dedicated Subnet (전용 용도 서브넷)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:unionOf ( ncp:NatGatewaySubnet ncp:LoadBalancerSubnet ncp:BareMetalSubnet ) ] .
+
+ncp:PublicRouteTable a owl:Class ;
+    rdfs:label "Public Route Table (공인 라우트 테이블)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:RouteTable
+                             [ a owl:Restriction ; owl:onProperty ncp:supportType ; owl:hasValue ncp:PUBLIC ] ) ] .
+ncp:PrivateRouteTable a owl:Class ;
+    rdfs:label "Private Route Table (사설 라우트 테이블)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:RouteTable
+                             [ a owl:Restriction ; owl:onProperty ncp:supportType ; owl:hasValue ncp:PRIVATE ] ) ] .
+ncp:PublicRouteTable owl:disjointWith ncp:PrivateRouteTable .
+
+ncp:PublicNatGateway a owl:Class ;
+    rdfs:label "Public NAT Gateway (공인 NAT Gateway)"@ko ;
+    rdfs:comment "사설 IP와 공인 IP를 모두 가지며, 인터넷 아웃바운드 시 공인 IP를 사용"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:NatGateway
+                             [ a owl:Restriction ; owl:onProperty ncp:natType ; owl:hasValue ncp:PUBLIC ] ) ] .
+ncp:PrivateNatGateway a owl:Class ;
+    rdfs:label "Private NAT Gateway (사설 NAT Gateway)"@ko ;
+    rdfs:comment "사설 IP만 가짐"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:NatGateway
+                             [ a owl:Restriction ; owl:onProperty ncp:natType ; owl:hasValue ncp:PRIVATE ] ) ] .
+ncp:PublicNatGateway owl:disjointWith ncp:PrivateNatGateway .
+
+ncp:NatRoute a owl:Class ;
+    rdfs:label "NAT Route (NAT Gateway 경로)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Route
+                             [ a owl:Restriction ; owl:onProperty ncp:targetType ; owl:hasValue ncp:NATGW ] ) ] .
+ncp:InternetRoute a owl:Class ;
+    rdfs:label "Internet Route (IGW 경로)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Route
+                             [ a owl:Restriction ; owl:onProperty ncp:targetType ; owl:hasValue ncp:IGW ] ) ] .
+
+ncp:PublicLoadBalancer a owl:Class ;
+    rdfs:label "Public Load Balancer (Public IP 로드밸런서)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:LoadBalancer
+                             [ a owl:Restriction ; owl:onProperty ncp:networkType ; owl:hasValue ncp:PUBLIC ] ) ] .
+ncp:PrivateLoadBalancer a owl:Class ;
+    rdfs:label "Private Load Balancer (Private IP 로드밸런서)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:LoadBalancer
+                             [ a owl:Restriction ; owl:onProperty ncp:networkType ; owl:hasValue ncp:PRIVATE ] ) ] .
+ncp:PublicLoadBalancer owl:disjointWith ncp:PrivateLoadBalancer .
+
+ncp:InboundRule a owl:Class ;
+    rdfs:label "Inbound Rule"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:SecurityRule
+                             [ a owl:Restriction ; owl:onProperty ncp:direction ; owl:hasValue ncp:INBOUND ] ) ] .
+ncp:OutboundRule a owl:Class ;
+    rdfs:label "Outbound Rule"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:SecurityRule
+                             [ a owl:Restriction ; owl:onProperty ncp:direction ; owl:hasValue ncp:OUTBOUND ] ) ] .
+ncp:InboundRule owl:disjointWith ncp:OutboundRule .
+
+ncp:ServerWithPublicIP a owl:Class ;
+    rdfs:label "Server with Public IP (공인 IP 보유 서버)"@ko ;
+    owl:equivalentClass [ a owl:Class ;
+        owl:intersectionOf ( ncp:Server
+                             [ a owl:Restriction ; owl:onProperty ncp:hasPublicIp ; owl:someValuesFrom ncp:PublicIP ] ) ] .
+
+# ---------------------------------------------------------------------
+# 5) 객체 속성 (Object properties)
+# ---------------------------------------------------------------------
+ncp:inVpc a owl:ObjectProperty ;
+    rdfs:label "inVpc (소속 VPC)"@ko ;
+    rdfs:range ncp:VPC ;
+    owl:propertyChainAxiom ( ncp:inSubnet ncp:inVpc ) .
+ncp:hasResource a owl:ObjectProperty ;
+    rdfs:label "hasResource (VPC가 포함하는 자원)"@ko ;
+    owl:inverseOf ncp:inVpc .
+ncp:inSubnet a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "inSubnet (소속 Subnet)"@ko ;
+    rdfs:range ncp:Subnet .
+ncp:inZone a owl:ObjectProperty ;
+    rdfs:label "inZone (소속 Zone)"@ko ;
+    rdfs:range ncp:Zone ;
+    owl:propertyChainAxiom ( ncp:inSubnet ncp:inZone ) .
+
+ncp:exposure a owl:ObjectProperty ;
+    rdfs:label "exposure (공인/사설 유형)"@ko ;
+    rdfs:range ncp:Exposure .
+ncp:subnetType a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf ncp:exposure ;
+    rdfs:label "subnetType (Subnet 유형: Internet Gateway Y/N)"@ko ;
+    rdfs:domain ncp:Subnet .
+ncp:supportType a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf ncp:exposure ;
+    rdfs:label "supportType (Route Table 지원 Subnet 유형)"@ko ;
+    rdfs:domain ncp:RouteTable .
+ncp:natType a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf ncp:exposure ;
+    rdfs:label "natType (NAT Gateway 유형)"@ko ;
+    rdfs:domain ncp:NatGateway .
+ncp:usage a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "usage (Subnet 용도)"@ko ;
+    rdfs:domain ncp:Subnet ;
+    rdfs:range ncp:SubnetUsage .
+
+ncp:associatedSubnet a owl:ObjectProperty ;
+    rdfs:label "associatedSubnet (연관 Subnet)"@ko ;
+    rdfs:domain ncp:RouteTable ;
+    rdfs:range ncp:Subnet .
+ncp:routeTable a owl:ObjectProperty ;
+    rdfs:label "routeTable (Subnet에 연결된 Route Table)"@ko ;
+    owl:inverseOf ncp:associatedSubnet .
+ncp:hasRoute a owl:ObjectProperty ;
+    rdfs:label "hasRoute (경로 규칙 보유)"@ko ;
+    rdfs:domain ncp:RouteTable ;
+    rdfs:range ncp:Route .
+ncp:targetType a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "targetType (경로 대상 유형)"@ko ;
+    rdfs:domain ncp:Route ;
+    rdfs:range ncp:TargetType .
+ncp:target a owl:ObjectProperty ;
+    rdfs:label "target (경로 대상 자원)"@ko ;
+    rdfs:domain ncp:Route .
+ncp:hasInternetGateway a owl:ObjectProperty ;
+    rdfs:label "hasInternetGateway (VPC의 Internet Gateway)"@ko ;
+    rdfs:domain ncp:VPC ;
+    rdfs:range ncp:InternetGateway .
+
+ncp:networkType a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:subPropertyOf ncp:exposure ;
+    rdfs:label "networkType (Load Balancer 네트워크 유형: Public IP / Private IP)"@ko ;
+    rdfs:domain ncp:LoadBalancer .
+ncp:lbTarget a owl:ObjectProperty ;
+    rdfs:label "lbTarget (Target Group의 대상 서버)"@ko ;
+    rdfs:domain ncp:LoadBalancer ;
+    rdfs:range ncp:Server .
+ncp:standbySubnet a owl:ObjectProperty ;
+    rdfs:label "standbySubnet (Standby Master 서버 Subnet)"@ko ;
+    rdfs:domain ncp:CloudDB ;
+    rdfs:range ncp:Subnet .
+ncp:hasAcg a owl:ObjectProperty ;
+    rdfs:label "hasAcg (적용된 ACG)"@ko ;
+    rdfs:range ncp:AccessControlGroup .
+ncp:networkAcl a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "networkAcl (Subnet에 적용된 Network ACL)"@ko ;
+    rdfs:domain ncp:Subnet ;
+    rdfs:range ncp:NetworkAcl .
+ncp:hasRule a owl:ObjectProperty ;
+    rdfs:label "hasRule (보안 규칙 보유)"@ko ;
+    rdfs:range ncp:SecurityRule .
+ncp:ruleOf a owl:ObjectProperty ;
+    rdfs:label "ruleOf (규칙이 속한 ACG/Network ACL)"@ko ;
+    owl:inverseOf ncp:hasRule .
+ncp:direction a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "direction (Inbound/Outbound)"@ko ;
+    rdfs:domain ncp:SecurityRule ;
+    rdfs:range ncp:Direction .
+ncp:action a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "action (허용/차단)"@ko ;
+    rdfs:domain ncp:NaclRule ;
+    rdfs:range ncp:RuleAction .
+ncp:peerAcg a owl:ObjectProperty ;
+    rdfs:label "peerAcg (접근 소스/목적지로 지정한 ACG)"@ko ;
+    rdfs:domain ncp:AcgRule ;
+    rdfs:range ncp:AccessControlGroup .
+ncp:requesterVpc a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "requesterVpc (요청 VPC)"@ko ;
+    rdfs:domain ncp:VpcPeering ;
+    rdfs:range ncp:VPC .
+ncp:accepterVpc a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "accepterVpc (수락 VPC)"@ko ;
+    rdfs:domain ncp:VpcPeering ;
+    rdfs:range ncp:VPC .
+
+ncp:flowFrom a owl:ObjectProperty ;
+    rdfs:label "flowFrom (통신 출발지 자원)"@ko ;
+    rdfs:domain ncp:CommunicationRequirement .
+ncp:flowTo a owl:ObjectProperty ;
+    rdfs:label "flowTo (통신 목적지 자원)"@ko ;
+    rdfs:domain ncp:CommunicationRequirement .
+ncp:srcSubnet a owl:ObjectProperty ;
+    rdfs:label "srcSubnet (출발지 Subnet, 속성 체인으로 추론)"@ko ;
+    owl:propertyChainAxiom ( ncp:flowFrom ncp:inSubnet ) .
+ncp:dstSubnet a owl:ObjectProperty ;
+    rdfs:label "dstSubnet (목적지 Subnet, 속성 체인으로 추론)"@ko ;
+    owl:propertyChainAxiom ( ncp:flowTo ncp:inSubnet ) .
+ncp:srcVpc a owl:ObjectProperty ;
+    rdfs:label "srcVpc (출발지 VPC, 속성 체인으로 추론)"@ko ;
+    owl:propertyChainAxiom ( ncp:srcSubnet ncp:inVpc ) .
+ncp:dstVpc a owl:ObjectProperty ;
+    rdfs:label "dstVpc (목적지 VPC, 속성 체인으로 추론)"@ko ;
+    owl:propertyChainAxiom ( ncp:dstSubnet ncp:inVpc ) .
+
+ncp:hasPublicIp a owl:ObjectProperty ;
+    rdfs:label "hasPublicIp (공인 IP 할당)"@ko ;
+    rdfs:range ncp:PublicIP .
+ncp:assignedTo a owl:ObjectProperty ;
+    rdfs:label "assignedTo (공인 IP가 할당된 자원)"@ko ;
+    owl:inverseOf ncp:hasPublicIp .
+
+# ---------------------------------------------------------------------
+# 5') 데이터 속성 (Datatype properties)
+#     CIDR는 문자열로 저장하고, 검증용 정수 범위(netStart/netEnd)를 함께 기록한다.
+# ---------------------------------------------------------------------
+ncp:resourceId a owl:DatatypeProperty ;
+    rdfs:label "resourceId (구성안 내 식별자)"@ko ;
+    rdfs:range xsd:string .
+ncp:region a owl:DatatypeProperty ;
+    rdfs:label "region (리전)"@ko ;
+    rdfs:range xsd:string .
+ncp:cidr a owl:DatatypeProperty ;
+    rdfs:label "cidr (IPv4 CIDR 블록)"@ko ;
+    rdfs:range xsd:string .
+ncp:cidrValid a owl:DatatypeProperty ;
+    rdfs:label "cidrValid (CIDR 형식 유효 여부)"@ko ;
+    rdfs:range xsd:boolean .
+ncp:cidrError a owl:DatatypeProperty ;
+    rdfs:label "cidrError (CIDR 형식 오류 내용)"@ko ;
+    rdfs:range xsd:string .
+ncp:netStart a owl:DatatypeProperty ;
+    rdfs:label "netStart (네트워크 시작 주소, 정수)"@ko ;
+    rdfs:range xsd:integer .
+ncp:netEnd a owl:DatatypeProperty ;
+    rdfs:label "netEnd (네트워크 끝 주소, 정수)"@ko ;
+    rdfs:range xsd:integer .
+ncp:prefixLength a owl:DatatypeProperty ;
+    rdfs:label "prefixLength (넷마스크 길이)"@ko ;
+    rdfs:range xsd:integer .
+ncp:inPrivateRange a owl:DatatypeProperty ;
+    rdfs:label "inPrivateRange (RFC1918 사설 대역 포함 여부)"@ko ;
+    rdfs:range xsd:boolean .
+ncp:usableIpCount a owl:DatatypeProperty ;
+    rdfs:label "usableIpCount (사용 가능 IP 수)"@ko ;
+    rdfs:range xsd:integer .
+ncp:destination a owl:DatatypeProperty ;
+    rdfs:label "destination (목적지 CIDR)"@ko ;
+    rdfs:range xsd:string .
+ncp:autoCreated a owl:DatatypeProperty ;
+    rdfs:label "autoCreated (자동 생성 규칙 여부)"@ko ;
+    rdfs:range xsd:boolean .
+ncp:privateIp a owl:DatatypeProperty ;
+    rdfs:label "privateIp (사설 IP)"@ko ;
+    rdfs:range xsd:string .
+ncp:ipError a owl:DatatypeProperty ;
+    rdfs:label "ipError (사설 IP 형식 오류 내용)"@ko ;
+    rdfs:range xsd:string .
+ncp:ipNum a owl:DatatypeProperty ;
+    rdfs:label "ipNum (사설 IP 정수값)"@ko ;
+    rdfs:range xsd:integer .
+ncp:ipAddress a owl:DatatypeProperty ;
+    rdfs:label "ipAddress (공인 IP 주소)"@ko ;
+    rdfs:range xsd:string .
+ncp:requiresInternetOutbound a owl:DatatypeProperty ;
+    rdfs:label "requiresInternetOutbound (인터넷 아웃바운드 필요 여부)"@ko ;
+    rdfs:comment "값이 없으면 '요구사항 미정'이다. 개방 세계 가정(OWA)에 따라 값이 없다는 것을 false로 해석하지 않는다."@ko ;
+    rdfs:range xsd:boolean .
+ncp:isDefault a owl:DatatypeProperty ;
+    rdfs:label "isDefault (기본 Route Table / ACG / Network ACL 여부)"@ko ;
+    rdfs:range xsd:boolean .
+ncp:lbKind a owl:DatatypeProperty ;
+    rdfs:label "lbKind (APPLICATION / NETWORK / NETWORK_PROXY)"@ko ;
+    rdfs:range xsd:string .
+ncp:listenerPort a owl:DatatypeProperty ;
+    rdfs:label "listenerPort (리스너 포트)"@ko ;
+    rdfs:range xsd:integer .
+ncp:targetPort a owl:DatatypeProperty ;
+    rdfs:label "targetPort (대상 서버 포트)"@ko ;
+    rdfs:range xsd:integer .
+ncp:multiZone a owl:DatatypeProperty ;
+    rdfs:label "multiZone (멀티존 구성 여부)"@ko ;
+    rdfs:range xsd:boolean .
+ncp:publicDomain a owl:DatatypeProperty ;
+    rdfs:label "publicDomain (Public 도메인 사용 여부)"@ko ;
+    rdfs:range xsd:boolean .
+ncp:dbPort a owl:DatatypeProperty ;
+    rdfs:label "dbPort (DB 포트)"@ko ;
+    rdfs:range xsd:integer .
+ncp:protocol a owl:DatatypeProperty ;
+    rdfs:label "protocol (TCP / UDP / ICMP / ALL)"@ko ;
+    rdfs:range xsd:string .
+ncp:portFrom a owl:DatatypeProperty ;
+    rdfs:label "portFrom (포트 범위 시작)"@ko ;
+    rdfs:range xsd:integer .
+ncp:portTo a owl:DatatypeProperty ;
+    rdfs:label "portTo (포트 범위 끝)"@ko ;
+    rdfs:range xsd:integer .
+ncp:priority a owl:DatatypeProperty ;
+    rdfs:label "priority (Network ACL 규칙 우선순위)"@ko ;
+    rdfs:range xsd:integer .
+ncp:peerCidr a owl:DatatypeProperty ;
+    rdfs:label "peerCidr (접근 소스/목적지 CIDR)"@ko ;
+    rdfs:range xsd:string .
+ncp:peerStart a owl:DatatypeProperty ;
+    rdfs:label "peerStart (접근 소스/목적지 시작 주소)"@ko ;
+    rdfs:range xsd:integer .
+ncp:peerEnd a owl:DatatypeProperty ;
+    rdfs:label "peerEnd (접근 소스/목적지 끝 주소)"@ko ;
+    rdfs:range xsd:integer .
+ncp:peerLoadBalancer a owl:DatatypeProperty ;
+    rdfs:label "peerLoadBalancer (접근 소스가 로드밸런서용 ACG ncloud-load-balancer)"@ko ;
+    rdfs:range xsd:boolean .
+ncp:ruleError a owl:DatatypeProperty ;
+    rdfs:label "ruleError (보안 규칙 형식 오류)"@ko ;
+    rdfs:range xsd:string .
+ncp:port a owl:DatatypeProperty ;
+    rdfs:label "port (통신 포트)"@ko ;
+    rdfs:range xsd:integer .
+ncp:srcKind a owl:DatatypeProperty ;
+    rdfs:label "srcKind (출발지 종류: RESOURCE / INTERNET / ONPREM)"@ko ;
+    rdfs:range xsd:string .
+ncp:dstKind a owl:DatatypeProperty ;
+    rdfs:label "dstKind (목적지 종류: RESOURCE / INTERNET / ONPREM)"@ko ;
+    rdfs:range xsd:string .
+ncp:srcStart a owl:DatatypeProperty ; rdfs:label "srcStart (출발지 주소 범위 시작)"@ko ; rdfs:range xsd:integer .
+ncp:srcEnd a owl:DatatypeProperty ; rdfs:label "srcEnd (출발지 주소 범위 끝)"@ko ; rdfs:range xsd:integer .
+ncp:dstStart a owl:DatatypeProperty ; rdfs:label "dstStart (목적지 주소 범위 시작)"@ko ; rdfs:range xsd:integer .
+ncp:dstEnd a owl:DatatypeProperty ; rdfs:label "dstEnd (목적지 주소 범위 끝)"@ko ; rdfs:range xsd:integer .
+ncp:endpointText a owl:DatatypeProperty ; rdfs:label "endpointText (출발지→목적지 표시)"@ko ; rdfs:range xsd:string .
+
+ncp:dangling a owl:DatatypeProperty ;
+    rdfs:label "dangling (존재하지 않는 자원 참조)"@ko ;
+    rdfs:comment "구성안에서 참조했지만 정의되지 않은 자원 식별자"@ko ;
+    rdfs:range xsd:string .
+
+# ---------------------------------------------------------------------
+# 6) 검증 결과 어휘 (Validation result vocabulary)
+# ---------------------------------------------------------------------
+ncp:ValidationRule a owl:Class ;
+    rdfs:label "Validation Rule (검증 규칙)"@ko .
+ncp:ValidationResult a owl:Class ;
+    rdfs:label "Validation Result (검증 결과)"@ko .
+ncp:Status a owl:Class ;
+    rdfs:label "Status (판정)"@ko ;
+    owl:equivalentClass [ a owl:Class ; owl:oneOf ( ncp:PASS ncp:VIOLATION ncp:INSUFFICIENT ncp:NOT_APPLICABLE ) ] .
+ncp:PASS a owl:NamedIndividual , ncp:Status ;
+    rdfs:label "정상 (Pass)"@ko .
+ncp:VIOLATION a owl:NamedIndividual , ncp:Status ;
+    rdfs:label "규칙 위반 (Violation)"@ko .
+ncp:INSUFFICIENT a owl:NamedIndividual , ncp:Status ;
+    rdfs:label "정보 부족 (Insufficient)"@ko .
+ncp:NOT_APPLICABLE a owl:NamedIndividual , ncp:Status ;
+    rdfs:label "해당 없음 (Not applicable)"@ko .
+[] a owl:AllDifferent ;
+   owl:distinctMembers ( ncp:PASS ncp:VIOLATION ncp:INSUFFICIENT ncp:NOT_APPLICABLE ) .
+
+ncp:resultOf a owl:ObjectProperty ;
+    rdfs:label "resultOf (판정한 규칙)"@ko ;
+    rdfs:domain ncp:ValidationResult ;
+    rdfs:range ncp:ValidationRule .
+ncp:focusNode a owl:ObjectProperty ;
+    rdfs:label "focusNode (판정 대상 자원)"@ko ;
+    rdfs:domain ncp:ValidationResult .
+ncp:status a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "status (판정 결과)"@ko ;
+    rdfs:domain ncp:ValidationResult ;
+    rdfs:range ncp:Status .
+ncp:message a owl:DatatypeProperty ;
+    rdfs:label "message (판정 메시지)"@ko ;
+    rdfs:domain ncp:ValidationResult .
+
+# ---------------------------------------------------------------------
+# 7) 검증 규칙 개체 (Validation rules)
+#    각 규칙의 SPARQL 질의는 rules/ncp-rules.rq, 구조 제약은 ontology/ncp-shapes.ttl 에 있다.
+#    basis: 공식 문서 = 문서에 명시 / 공식 문서 해석 = 문서 문구를 구성 규칙으로 해석 / 네트워크 기본 원칙
+# ---------------------------------------------------------------------
+ncp:R01 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R01 VPC CIDR 범위"@ko ;
+    ncp:ruleCategory "CIDR" ;
+    ncp:ruleText "VPC IP 주소 범위는 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 안에서 /16~/28이어야 하고, CIDR 형식(네트워크 주소 정렬)이 올바라야 한다."@ko ;
+    ncp:fixHint "사설 대역 안의 /16~/28 대역으로 지정한다. 예: 10.0.0.0/16"@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-manage-vpc" ;
+    ncp:docNote "VPC 생성 가이드와 createVpc API 문서가 허용 범위를 사설 3개 대역 내 /16~/28로 규정"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R02 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R02 리전당 VPC 개수"@ko ;
+    ncp:ruleCategory "VPC" ;
+    ncp:ruleText "한 리전에서 생성할 수 있는 VPC는 최대 3개이다(메인·서브 계정 합산)."@ko ;
+    ncp:fixHint "VPC를 늘리기보다 Subnet으로 자원을 분리한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-troubleshoot-common" ;
+    ncp:docNote "VPC 생성 오류 사례: 리전당 VPC 한도 초과"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL (COUNT)" .
+ncp:R03 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R03 Subnet CIDR 형식·크기"@ko ;
+    ncp:ruleCategory "CIDR" ;
+    ncp:ruleText "Subnet IP 주소 범위는 사설 대역 안에서 /16~/28이어야 하고, CIDR 형식이 올바라야 한다."@ko ;
+    ncp:fixHint "네트워크 주소에 맞춘 /16~/28 대역으로 지정한다. 예: 10.0.1.0/24"@ko ;
+    ncp:docUrl "https://api.ncloud-docs.com/docs/networking-vpc-subnetmanagement-createsubnet" ;
+    ncp:docNote "createSubnet API: subnet 파라미터는 /16~/28, Private 대역 사용"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R04 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R04 Subnet은 VPC 범위 안"@ko ;
+    ncp:ruleCategory "CIDR" ;
+    ncp:ruleText "Subnet CIDR는 소속 VPC의 주소 범위 안에 있어야 한다."@ko ;
+    ncp:fixHint "VPC CIDR 안의 대역으로 Subnet을 다시 지정한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-subnetmanage-vpc" ;
+    ncp:docNote "Subnet 생성 시 IP 범위는 선택한 VPC 주소 범위 내에서 지정"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R05 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R05 Subnet CIDR 중복 금지"@ko ;
+    ncp:ruleCategory "CIDR" ;
+    ncp:ruleText "같은 VPC 안의 Subnet CIDR는 서로 겹칠 수 없다."@ko ;
+    ncp:fixHint "겹치지 않는 대역으로 바꾼다. 예: 10.0.1.0/24, 10.0.2.0/24, 10.0.3.0/24"@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-troubleshoot-common" ;
+    ncp:docNote "Subnet CIDR 중복 오류 사례: VPC 내 Subnet 범위 중복 시 생성 실패"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R06 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R06 필수 구성 정보·이름 규칙"@ko ;
+    ncp:ruleCategory "구조" ;
+    ncp:ruleText "자원마다 필수 항목(CIDR, 유형, 용도, Zone, 소속 등)이 있어야 하고, 이름은 3~30자 영문 소문자·숫자·하이픈 규칙을 따라야 한다. 존재하지 않는 자원을 참조하면 안 된다."@ko ;
+    ncp:fixHint "빠진 항목을 채우고, 참조하는 자원 ID가 구성안에 있는지 확인한다."@ko ;
+    ncp:docUrl "https://api.ncloud-docs.com/docs/networking-vpc-subnetmanagement-createsubnet" ;
+    ncp:docNote "createVpc / createSubnet API의 필수 파라미터와 이름 규칙"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SHACL" .
+ncp:R07 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R07 NAT Gateway 전용 Subnet"@ko ;
+    ncp:ruleCategory "NAT Gateway" ;
+    ncp:ruleText "NAT Gateway는 NAT Gateway 전용 용도의 Subnet에 생성해야 한다."@ko ;
+    ncp:fixHint "용도가 'NAT Gateway'인 Subnet을 따로 만들고 그 안에 NAT Gateway를 둔다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailenatgw" ;
+    ncp:docNote "NAT Gateway 생성 시 NAT Gateway 전용 Subnet을 선택"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "OWL 정의 클래스 + SPARQL" .
+ncp:R08 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R08 NAT Gateway 유형 = Subnet 유형"@ko ;
+    ncp:ruleCategory "NAT Gateway" ;
+    ncp:ruleText "공인 NAT Gateway는 PUBLIC 유형의 NAT 전용 Subnet에, 사설 NAT Gateway는 PRIVATE 유형의 NAT 전용 Subnet에 생성된다. NAT Gateway 유형은 생성 후 바꿀 수 없다."@ko ;
+    ncp:fixHint "NAT Gateway 유형과 같은 유형의 NAT 전용 Subnet을 선택한다."@ko ;
+    ncp:docUrl "https://api.ncloud-docs.com/docs/networking-vpc-natgateway-createnatgatewayinstance" ;
+    ncp:docNote "createNatGatewayInstance API: NAT Gateway는 NAT Gateway Subnet의 subnetTypeCode에 따라 생성"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R09 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R09 NAT Gateway 공인 IP"@ko ;
+    ncp:ruleCategory "NAT Gateway" ;
+    ncp:ruleText "공인 IP는 공인 NAT Gateway에만 연결된다. 사설 NAT Gateway는 사설 IP만 가진다."@ko ;
+    ncp:fixHint "사설 NAT Gateway에서 공인 IP를 해제하거나, 공인 NAT Gateway로 다시 만든다(유형 변경 불가)."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailenatgw" ;
+    ncp:docNote "Public IP 항목은 공인 NAT Gateway에서만 활성화, 사설 NAT Gateway는 사설 IP만 보유"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R10 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R10 Zone당 NAT Gateway 개수"@ko ;
+    ncp:ruleCategory "NAT Gateway" ;
+    ncp:ruleText "NAT Gateway는 Zone당 5개까지 생성할 수 있다."@ko ;
+    ncp:fixHint "NAT Gateway를 다른 Zone으로 분산하거나 개수를 줄인다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailenatgw" ;
+    ncp:docNote "NAT Gateway는 존당 5개까지 생성 가능"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL (COUNT) + OWL 속성 체인(inSubnet∘inZone)" .
+ncp:R11 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R11 Route Table 유형 = 연관 Subnet 유형"@ko ;
+    ncp:ruleCategory "Route Table" ;
+    ncp:ruleText "공인 Route Table은 Public Subnet에, 사설 Route Table은 Private Subnet에 연관한다."@ko ;
+    ncp:fixHint "Subnet 유형과 같은 지원 유형의 Route Table에 연관한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailedroutetable" ;
+    ncp:docNote "Route Table 생성 시 공인은 Public Subnet, 사설은 Private Subnet에 적용"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "OWL 정의 클래스 + SPARQL" .
+ncp:R12 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R12 Subnet당 Route Table 1개"@ko ;
+    ncp:ruleCategory "Route Table" ;
+    ncp:ruleText "Subnet 하나에는 Route Table 하나만 연관된다. 명시적으로 연관하지 않은 Subnet은 같은 유형의 기본 Route Table을 사용한다."@ko ;
+    ncp:fixHint "Subnet을 하나의 Route Table에만 연관한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailedroutetable" ;
+    ncp:docNote "Subnet에는 하나의 Route Table만 연관, 해제 시 Default Route Table로 연관"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL (COUNT)" .
+ncp:R13 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R13 경로 규칙 유효성"@ko ;
+    ncp:ruleCategory "Route Table" ;
+    ncp:ruleText "IGW 대상은 공인 Route Table에만 있다. NATGW 대상은 같은 VPC에 실제로 있는 NAT Gateway여야 한다. 같은 Route Table에 같은 목적지를 두 번 등록할 수 없다. 목적지는 올바른 CIDR이어야 한다."@ko ;
+    ncp:fixHint "대상 유형과 대상 자원, 목적지 CIDR를 확인하고 중복 목적지를 정리한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailedroutetable" ;
+    ncp:docNote "IGW는 공인 Route Table에서만 노출, NATGW는 Private Subnet 아웃바운드용, 이미 있는 목적지는 다시 추가 불가(NAT 문제 해결 가이드)"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R14 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R14 NAT 경로 테이블에 NAT 전용 Subnet 연관 금지"@ko ;
+    ncp:ruleCategory "Route Table" ;
+    ncp:ruleText "NAT Gateway를 대상으로 하는 Route Table의 연관 Subnet에 NAT Gateway 전용 Subnet이 포함되면 경로를 추가할 수 없다. 연관 Subnet에는 NAT Gateway를 이용할 서버의 Subnet을 넣는다."@ko ;
+    ncp:fixHint "NAT 전용 Subnet용 Route Table을 따로 만들어 연관하고, NAT 경로는 서버 Subnet의 Route Table에 둔다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-troubleshoot-nat" ;
+    ncp:docNote "NAT Gateway 문제 해결: Route Table 연관 Subnet에 NAT Subnet이 포함되면 오류"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R15 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R15 공인 Route Table의 0.0.0.0/0 충돌"@ko ;
+    ncp:ruleCategory "Route Table" ;
+    ncp:ruleText "공인 Route Table에는 IGW 기본 경로(0.0.0.0/0)가 자동으로 있으므로, 같은 목적지를 NAT Gateway로 보내려면 IGW 경로를 먼저 제거해야 한다."@ko ;
+    ncp:fixHint "IGW 기본 경로를 제거(또는 특정 대역으로 변경)한 뒤 NAT Gateway 경로를 추가한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-troubleshoot-nat" ;
+    ncp:docNote "NAT Gateway 문제 해결: 0.0.0.0/0을 NAT Gateway로 지정하려면 IGW 항목 먼저 삭제"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R16 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R16 Private Subnet 서버의 인터넷 아웃바운드 경로"@ko ;
+    ncp:ruleCategory "인터넷 통신" ;
+    ncp:ruleText "Private Subnet 서버가 인터넷 아웃바운드를 필요로 하면, 그 Subnet의 Route Table에 0.0.0.0/0 → 공인 NAT Gateway 경로가 있어야 한다. 요구사항이 정해지지 않았으면 판단을 보류한다."@ko ;
+    ncp:fixHint "같은 VPC에 공인 NAT Gateway를 만들고, 서버 Subnet의 사설 Route Table에 0.0.0.0/0 → NATGW 경로를 추가한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailedroutetable" ;
+    ncp:docNote "NATGW 대상은 Private Subnet의 외부 인터넷 통신용, 사설 Route Table에는 LOCAL 규칙만 자동 생성, 공인 NAT Gateway가 아웃바운드에 공인 IP 사용"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "OWL 추론 + SPARQL" .
+ncp:R17 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R17 공인 IP는 IGW 연결 Subnet 서버에만"@ko ;
+    ncp:ruleCategory "Public IP" ;
+    ncp:ruleText "Internet Gateway가 연결된 Subnet(Public Subnet)의 서버만 공인 IP를 할당받을 수 있다."@ko ;
+    ncp:fixHint "공인 IP를 해제하고, 외부 통신은 NAT Gateway를 이용하거나 서버를 Public Subnet에 둔다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-publicip-vpc" ;
+    ncp:docNote "Internet Gateway가 연결된 Subnet만 공인 IP 신청 가능"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "OWL 정의 클래스 + SPARQL" .
+ncp:R18 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R18 Public Subnet 서버의 인터넷 통신 조건"@ko ;
+    ncp:ruleCategory "인터넷 통신" ;
+    ncp:ruleText "Public Subnet 서버는 공인 IP를 할당받아 인터넷과 통신한다. 인터넷이 필요한데 공인 IP도 없고 NAT 경로도 없으면 통신할 수 없다."@ko ;
+    ncp:fixHint "서버에 공인 IP를 할당한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-subnetmanage-vpc" ;
+    ncp:docNote "Internet Gateway Y(Public): 서버가 공인 IP를 할당받아 인터넷 통신 가능"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "OWL 추론 + SPARQL" .
+ncp:R19 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R19 미할당 공인 IP"@ko ;
+    ncp:ruleCategory "Public IP" ;
+    ncp:ruleText "공인 IP는 서버에 할당하지 않아도 보유 기간 동안 요금이 부과된다. 할당된 공인 IP는 해제 후에만 반납할 수 있다."@ko ;
+    ncp:fixHint "쓰지 않는 공인 IP는 반납한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-publicip-vpc" ;
+    ncp:docNote "공인 IP는 미할당 상태에서도 보유 기간 동안 요금 부과"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL (권고)" .
+ncp:R20 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R20 서버는 일반 용도 Subnet"@ko ;
+    ncp:ruleCategory "Subnet" ;
+    ncp:ruleText "NAT Gateway·Load Balancer·Bare Metal 전용 Subnet은 해당 용도 전용이므로 일반 서버를 두지 않는다."@ko ;
+    ncp:fixHint "서버를 용도가 '일반'인 Subnet으로 옮긴다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-subnetmanage-vpc" ;
+    ncp:docNote "용도(Load Balancer, Bare Metal, NAT Gateway)는 해당 전용 Subnet으로 쓸 때 선택"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "OWL 정의 클래스(DedicatedSubnet) + SPARQL" .
+ncp:R21 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R21 서버 사설 IP 범위·예약 IP"@ko ;
+    ncp:ruleCategory "IP" ;
+    ncp:ruleText "서버 사설 IP는 소속 Subnet 범위 안이어야 하며, 네트워크 주소·브로드캐스트 주소·앞쪽 관리용 IP 5개는 쓸 수 없다. 지정하지 않으면 자동 할당되므로 판단 대상이 아니다."@ko ;
+    ncp:fixHint "Subnet 범위 안의 사용 가능한 IP(예: x.x.x.6 이상)를 지정하거나 자동 할당을 사용한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-subnetmanage-vpc" ;
+    ncp:docNote "네트워크 IP, 브로드캐스트 IP, 내부 관리용 앞 5개 IP 제외 (/24는 249개 사용 가능)"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R22 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R22 사설 IP 중복"@ko ;
+    ncp:ruleCategory "IP" ;
+    ncp:ruleText "같은 VPC 안에서 두 서버가 같은 사설 IP를 가질 수 없다."@ko ;
+    ncp:fixHint "서버마다 다른 사설 IP를 지정한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-subnetmanage-vpc" ;
+    ncp:docNote "IP 주소 유일성은 네트워크 기본 원칙(공식 문서에 별도 문구 없음)"@ko ;
+    ncp:basis "네트워크 기본 원칙" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R23 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R23 Subnet IP 수용량"@ko ;
+    ncp:ruleCategory "IP" ;
+    ncp:ruleText "Subnet의 사용 가능 IP 수(전체 - 네트워크·브로드캐스트·관리용 5개)보다 많은 자원을 둘 수 없다."@ko ;
+    ncp:fixHint "더 큰 대역의 Subnet을 쓰거나 자원을 나눈다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-subnetmanage-vpc" ;
+    ncp:docNote "/24 249개, /25 121개, /26 57개 사용 가능"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "SPARQL (COUNT)" .
+ncp:R24 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R24 필요 자원 누락 (요구사항 기반)"@ko ;
+    ncp:ruleCategory "인터넷 통신" ;
+    ncp:ruleText "Private Subnet 서버 중 인터넷 아웃바운드가 필요한 서버가 있으면 그 VPC에 공인 NAT Gateway가 있어야 한다. 필요한 서버가 없으면 NAT Gateway가 없어도 오류가 아니다."@ko ;
+    ncp:fixHint "NAT Gateway 전용 PUBLIC Subnet을 만들고 공인 NAT Gateway를 생성한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-subnetmanage-vpc" ;
+    ncp:docNote "Internet Gateway N(Private): 외부 인터넷 아웃바운드는 별도로 생성한 NAT Gateway 필요"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+
+# ---------------------------------------------------------------------
+# 7') 확장 규칙: Load Balancer · Cloud DB · ACG · Network ACL · 통신 요구사항 · VPC Peering
+# ---------------------------------------------------------------------
+ncp:R25 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R25 Load Balancer 전용 Subnet·네트워크 유형"@ko ;
+    ncp:ruleCategory "Load Balancer" ;
+    ncp:ruleText "Load Balancer는 용도가 Load Balancer인 전용 Subnet에 만든다. Private IP 로드밸런서는 Private LB Subnet에만, Public IP 로드밸런서는 Public LB Subnet에만 만들 수 있다."@ko ;
+    ncp:fixHint "네트워크 유형과 같은 유형(PUBLIC/PRIVATE)의 Load Balancer 전용 Subnet을 선택한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/loadbalancer-network-vpc" ;
+    ncp:docNote "Network/Application Load Balancer 생성: Private IP 선택 시 Private LB Subnet, Public IP 선택 시 Public LB Subnet만 선택 가능"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "OWL 정의 클래스 + SPARQL" .
+ncp:R26 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R26 Load Balancer Subnet 크기 권고"@ko ;
+    ncp:ruleCategory "Load Balancer" ;
+    ncp:ruleText "Load Balancer마다 Subnet을 따로 만들 필요는 없지만 C 클래스(/24) 규모의 Subnet을 권장한다."@ko ;
+    ncp:fixHint "Load Balancer 전용 Subnet을 /24로 만든다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/loadbalancer-application-vpc" ;
+    ncp:docNote "가급적 C 클래스(255.255.255.0) 규모의 Subnet 권장"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL (권고)" .
+ncp:R27 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R27 Load Balancer 대상 서버의 VPC"@ko ;
+    ncp:ruleCategory "Load Balancer" ;
+    ncp:ruleText "Load Balancer는 대상 VPC 안의 Subnet에 만들고, Target Group의 서버도 같은 VPC에 있어야 한다."@ko ;
+    ncp:fixHint "대상 서버를 Load Balancer와 같은 VPC에 두거나 다른 VPC용 Load Balancer를 만든다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/loadbalancer-network-vpc" ;
+    ncp:docNote "대상 VPC에서 선택한 VPC에 포함된 Subnet만 선택 가능"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "OWL 속성 체인 + SPARQL" .
+ncp:R28 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R28 Cloud DB Public 도메인 조건"@ko ;
+    ncp:ruleCategory "Cloud DB" ;
+    ncp:ruleText "Cloud DB for MySQL의 Public 도메인은 Public Subnet에 만든 DB 서버에서만 신청할 수 있다. DB 생성 후에는 Subnet을 옮길 수 없다."@ko ;
+    ncp:fixHint "외부 접속이 꼭 필요하면 Public Subnet에 DB를 만들고, 아니면 Public 도메인을 쓰지 않고 SSL VPN이나 내부 서버를 거쳐 접속한다."@ko ;
+    ncp:docUrl "https://api.ncloud-docs.com/docs/database-vmysql-createcloudmysqlinstance" ;
+    ncp:docNote "createCloudMysqlInstance: Public 도메인은 Public Subnet에 생성된 DB 서버에서만 이용 신청 가능, 생성 후 Subnet 이전 불가"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R29 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R29 Cloud DB 멀티존 Standby Subnet"@ko ;
+    ncp:ruleCategory "Cloud DB" ;
+    ncp:ruleText "멀티존이면 Standby Master Subnet을 반드시 지정해야 하며, Master Subnet과 Zone은 달라야 하고 Public/Private 유형은 같아야 한다."@ko ;
+    ncp:fixHint "Master와 다른 Zone의 같은 유형 Subnet을 Standby Subnet으로 지정한다."@ko ;
+    ncp:docUrl "https://api.ncloud-docs.com/docs/database-vmysql-createcloudmysqlinstance" ;
+    ncp:docNote "standbyMasterSubnetNo: 멀티존이면 필수, Master Subnet과 Zone이 다르고 같은 Public 또는 Private이어야 함"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "OWL 속성 체인 + SPARQL" .
+ncp:R30 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R30 ACG 한도"@ko ;
+    ncp:ruleCategory "ACG" ;
+    ncp:ruleText "서버(네트워크 인터페이스)당 ACG는 3개까지, ACG 하나에 Inbound·Outbound 규칙은 각각 50개까지, VPC당 ACG는 500개까지 만들 수 있다."@ko ;
+    ncp:fixHint "규칙이 비슷한 ACG를 합치거나 규칙을 CIDR 단위로 묶는다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/server-acg-vpc" ;
+    ncp:docNote "ACG 가이드·서버 사양: VPC당 500개, 네트워크 인터페이스당 3개, ACG당 Inbound/Outbound 각 50개"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL (COUNT)" .
+ncp:R31 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R31 ACG·Network ACL의 VPC"@ko ;
+    ncp:ruleCategory "ACG" ;
+    ncp:ruleText "ACG와 Network ACL은 VPC를 지정해 만들므로 같은 VPC의 서버와 Subnet에만 적용할 수 있다."@ko ;
+    ncp:fixHint "서버·Subnet과 같은 VPC의 ACG·Network ACL을 적용한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/server-acg-vpc" ;
+    ncp:docNote "ACG 생성 시 이름을 입력하고 VPC를 지정"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "OWL 속성 체인 + SPARQL" .
+ncp:R32 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R32 ACG Outbound 규칙"@ko ;
+    ncp:ruleCategory "ACG" ;
+    ncp:ruleText "사용자가 만든 ACG에는 기본 Inbound·Outbound 규칙이 없다. Outbound 규칙이 없으면 서버가 보내는 요청 패킷이 차단될 수 있다. Default ACG는 Outbound를 모두 허용한다."@ko ;
+    ncp:fixHint "인터넷이나 다른 서버로 요청을 보내야 하는 서버의 ACG에 Outbound 허용 규칙을 추가한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/server-acg-vpc" ;
+    ncp:docNote "사용자 생성 ACG는 기본 규칙 없음, Outbound 규칙이 없으면 Request 패킷 차단 가능"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R33 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R33 보안 규칙 형식"@ko ;
+    ncp:ruleCategory "ACG" ;
+    ncp:ruleText "ACG·Network ACL 규칙의 프로토콜, 포트(단일 번호 또는 범위), 접근 소스/목적지가 올바라야 하며, Network ACL 우선순위는 0~199이다."@ko ;
+    ncp:fixHint "포트는 1~65535의 단일 번호나 범위(예: 8000-8080), 접근 소스는 CIDR나 ACG 이름으로 입력한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-nacl-vpc" ;
+    ncp:docNote "Network ACL 규칙 우선순위 0~199, 포트는 단일 숫자 또는 범위"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL" .
+ncp:R34 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R34 통신 요구사항: 라우팅 경로"@ko ;
+    ncp:ruleCategory "통신 경로" ;
+    ncp:ruleText "통신 요구사항마다 경로가 있어야 한다. 같은 VPC는 LOCAL 경로로 통신한다. 다른 VPC는 VPC Peering과 Route Table 경로가 필요하며, Peering은 단방향이라 TCP처럼 응답이 필요한 통신은 반대 방향 Peering도 필요하다. Private Subnet 서버는 인터넷에서 직접 접근할 수 없다."@ko ;
+    ncp:fixHint "필요한 VPC Peering·경로·공인 IP·Public Load Balancer를 추가한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailedpeering" ;
+    ncp:docNote "VPC Peering은 같은 리전, 단방향, 전이 불가 / Private Subnet은 내부 통신만 가능(Subnet 가이드)"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "OWL 속성 체인(flowFrom∘inSubnet∘inVpc) + SPARQL" .
+ncp:R35 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R35 통신 요구사항: ACG 허용"@ko ;
+    ncp:ruleCategory "통신 경로" ;
+    ncp:ruleText "ACG는 허용 규칙만 있고 규칙에 없으면 차단한다(Stateful: 허용된 요청의 응답은 자동 허용). 목적지 서버 ACG의 Inbound와 출발지 서버 ACG의 Outbound에 허용 규칙이 있어야 한다. Load Balancer가 바인딩하는 서버는 ACG에서 Load Balancer를 접근 소스로 허용해야 한다."@ko ;
+    ncp:fixHint "목적지 ACG Inbound에 출발지 IP 대역(또는 출발지 ACG, ncloud-load-balancer)과 포트를 추가한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-nacl-vpc" ;
+    ncp:docNote "Network ACL과 ACG 비교표: ACG는 허용 규칙만, 기본 차단, Stateful / ACG 가이드: 로드밸런서용 ACG를 접근 소스로 허용"@ko ;
+    ncp:basis "공식 문서" ;
+    ncp:checkedBy "SPARQL (포트·CIDR 범위 비교)" .
+ncp:R36 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R36 통신 요구사항: Network ACL"@ko ;
+    ncp:ruleCategory "통신 경로" ;
+    ncp:ruleText "Network ACL은 Subnet 경계에서 동작하며 허용·차단 규칙을 우선순위로 처리하고 기본은 허용이다. Stateless이므로 요청 방향과 응답 방향(Inbound/Outbound)을 모두 열어야 한다."@ko ;
+    ncp:fixHint "차단 규칙보다 우선순위가 높은(번호가 작은) 허용 규칙을 추가하고, 응답 포트(1024-65535) 방향도 허용한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/vpc-nacl-vpc" ;
+    ncp:docNote "Network ACL: Stateless, 우선순위 처리, 기본 허용 / 문제 해결 가이드: 응답 패킷이 막히지 않게 Inbound·Outbound 모두 설정"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "SPARQL (우선순위 NOT EXISTS 비교)" .
+ncp:R37 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "R37 VPC Peering 조건"@ko ;
+    ncp:ruleCategory "VPC Peering" ;
+    ncp:ruleText "VPC Peering은 같은 리전의 서로 다른 VPC 사이에만 만들 수 있다. Route Table의 VPCPEERING 경로는 그 VPC가 요청 VPC인 Peering을 대상으로 하고, 목적지는 수락 VPC 대역 안이어야 한다."@ko ;
+    ncp:fixHint "요청 VPC의 Route Table에 수락 VPC 대역 → 해당 VPC Peering 경로를 추가한다."@ko ;
+    ncp:docUrl "https://guide.ncloud-docs.com/docs/networking-vpc-vpcdetailedpeering" ;
+    ncp:docNote "VPC Peering은 동일 리전 내에서만 가능, 생성 후 Route Table에서 경로 설정"@ko ;
+    ncp:basis "공식 문서 해석" ;
+    ncp:checkedBy "SPARQL" .
+ncp:C01 a ncp:ValidationRule , owl:NamedIndividual ;
+    rdfs:label "C01 OWL 논리 일관성"@ko ;
+    ncp:ruleCategory "구조" ;
+    ncp:ruleText "추론 결과 한 자원이 서로소(disjoint) 클래스에 동시에 속하거나, 함수형 속성에 서로 다른 값이 둘 이상 있으면 구성안이 논리적으로 모순이다."@ko ;
+    ncp:fixHint "같은 ID를 두 종류의 자원에 쓰지 않았는지, 참조한 자원의 종류가 맞는지 확인한다."@ko ;
+    ncp:docUrl "https://www.w3.org/TR/owl2-profiles/#OWL_2_RL" ;
+    ncp:docNote "OWL 2 RL 일관성 규칙 cax-dw, cax-adc, prp-fp"@ko ;
+    ncp:basis "OWL 2 의미론" ;
+    ncp:checkedBy "OWL 2 RL 추론기" .
